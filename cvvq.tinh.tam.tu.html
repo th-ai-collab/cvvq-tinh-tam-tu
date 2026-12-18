@@ -1858,7 +1858,7 @@ lionS.lions.push(makeLion(0xf2c317, 0xffd94a, 0xe8b20f, 0xd23a2a), makeLion(0xd0
   mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.06, 12), M.gold, dx, 0.5, dz); mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.06, 12), M.gold, dx, 1.02, dz);
   mesh(BG(0.7, 0.45, 0.7), M.wood, dx, 0.22, dz); addBox(dx, dz, 0.9, 0.9);
 }
-const lionAud = new Audio('nhac-mua-lan.mp3'); lionAud.preload = 'auto'; lionAud.volume = 0;   // tiếng trống múa lân
+const lionAud = new Audio('nhac-mua-lan.mp3'); lionAud.preload = 'metadata'; lionAud.volume = 0;   // tiếng trống múa lân
 lionAud.addEventListener('loadedmetadata', () => { if (!lionS.on && isFinite(lionAud.duration)) lionS.dur = clamp(lionAud.duration, 15, 90); });
 function drumBeat(strong, cym) {
   if (!actx || !SND.ready || muted) return;
@@ -1992,7 +1992,7 @@ const XAM_LIST = [
   addBox(XAM.x, XAM.z, 1.7, 0.8); [[-0.9, -0.5], [0.9, -0.5], [-0.9, 0.5], [0.9, 0.5]].forEach(([x, z]) => addBox(XAM.x + x, XAM.z + z, 0.2, 0.2));
   ao(XAM.x, XAM.z, 3.2, 2.4, 0.7);
 }
-const xamAud = new Audio('tieng-lac-xam.mp3'); xamAud.preload = 'auto';
+const xamAud = new Audio('tieng-lac-xam.mp3'); xamAud.preload = 'metadata';
 function startXam() { if (xamS.on) return; xamS.on = true; xamS.t = 0; xamS.dur = 3; xamAud.currentTime = 0; xamAud.volume = (muted || music.fwActive) ? 0 : 0.8; xamAud.play().catch(() => { }); toast('Bạn lắc ống xăm...'); }
 function updateXam(dt) {
   if (!xamS.on) { if (xamS.tube) xamS.tube.rotation.z *= Math.exp(-dt * 6); return; }
@@ -2697,7 +2697,7 @@ function applyMusicMode() {
 }
 /* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1 rồi file 2, xong thì quay về nhạc nền */
 /* tiếng pháo hoa (file) phát nhỏ, không lấn nhạc */
-const fwSnd = new Audio('tieng-phao-hoa.mp3'); fwSnd.loop = true; fwSnd.preload = 'auto'; fwSnd.volume = 0;
+const fwSnd = new Audio('tieng-phao-hoa.mp3'); fwSnd.loop = true; fwSnd.preload = 'metadata'; fwSnd.volume = 0;
 function startFwMusic() {
   if (music.fwActive) return;
   if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-2.mp3'].map(s => { const a = new Audio(s); a.preload = 'auto'; a.volume = 0; return a; }); }
@@ -3350,6 +3350,10 @@ const net = { role: 'solo', peer: null, conns: new Map(), myId: null, slot: -1, 
 const r2 = v => Math.round(v * 100) / 100;
 const mineState = () => [r2(P.x), r2(me.root.position.y), r2(P.z), r2(P.heading), (sit.active && sit.k > 0.3) ? sit.kind : 0];
 
+function tuneRemoteLoad() {   // phòng đông: nhân vật người khác không đổ bóng để nhẹ máy
+  const sh = remotes.size < 6;
+  remotes.forEach(r => { if (r.shOn !== sh) { r.shOn = sh; r.A.root.traverse(o => { if (o.isMesh) o.castShadow = sh; }); } });
+}
 function updateRoomTag() {
   if (net.role === 'solo' || !net.room) roomTag.textContent = '';
   else if (!net.joined) roomTag.textContent = 'Đang kết nối…';
@@ -3361,17 +3365,17 @@ function addRemote(id, c) {
   if (remotes.has(id)) { updateRemoteCfg(id, c); return; }
   const A = buildAvatar(c); A.root.visible = false; scene.add(A.root);
   remotes.set(id, { A, cfg: c, x: 0, y: 0, z: 0, h: 0, tx: 0, ty: 0, tz: 0, th: 0, sp: 0, phase: 0, seen: false, sk: 0, tsit: 0, lk: 1 });
-  toast(c.name + ' bước vào sân chùa'); updateRoomTag();
+  toast(c.name + ' bước vào sân chùa'); updateRoomTag(); tuneRemoteLoad();
 }
 function updateRemoteCfg(id, c) {
   const r = remotes.get(id); if (!r) return;
   c = sanitizeCfg(c); disposeAvatar(r.A);
-  r.A = buildAvatar(c); r.cfg = c; r.A.root.visible = r.seen; scene.add(r.A.root);
+  r.A = buildAvatar(c); r.cfg = c; r.A.root.visible = r.seen; scene.add(r.A.root); r.shOn = undefined; tuneRemoteLoad();
 }
 function removeRemote(id, quiet) {
   const r = remotes.get(id); if (!r) return;
   if (!quiet) toast(r.cfg.name + ' đã rời sân chùa');
-  disposeAvatar(r.A); remotes.delete(id); updateRoomTag();
+  disposeAvatar(r.A); remotes.delete(id); updateRoomTag(); tuneRemoteLoad();
 }
 function remoteState(id, a) {
   const r = remotes.get(id); if (!r || !Array.isArray(a) || a.length < 4) return;
@@ -3462,7 +3466,15 @@ function onPeerData(id, d) {
   else if (d.t === 'chat' && typeof d.text === 'string') chatAdd(String(d.name || 'Khách').slice(0, 16), d.text.slice(0, 120), Number(d.ts) || Date.now());
 }
 function sendMyCfg() { broadcast({ t: 'cfg', cfg: myCfg() }); }
-setInterval(() => { if (net.joined && net.conns.size) broadcast({ t: 's', p: mineState() }); }, 66);
+let lastSent = null, lastSentAt = 0;
+setInterval(() => {   // phòng đông gửi thưa hơn; đứng yên thì chỉ báo mỗi giây
+  if (!(net.joined && net.conns.size)) return;
+  const now = performance.now(), s = mineState(), busy = net.conns.size >= 8;
+  if (now - lastSentAt < (busy ? 90 : 60)) return;
+  const same = lastSent && s.every((v, i) => v === lastSent[i]);
+  if (same && now - lastSentAt < 1000) return;
+  lastSent = s; lastSentAt = now; broadcast({ t: 's', p: s });
+}, 30);
 /** Bấm "Bước vào": kiểm tra mật khẩu rồi vào đúng phòng. Trả về false nếu cần ở lại bảng. */
 function applyNet() {
   const pw = codeIn.value.trim(), h = pwHash(pw);
