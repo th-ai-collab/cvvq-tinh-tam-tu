@@ -1574,7 +1574,7 @@ function photoCropRect() {
   let ch = vh * 0.8, cw = ch * ta; if (cw > vw * 0.96) { cw = vw * 0.96; ch = cw / ta; }
   let mx = vw / 2, my = vh / 2;
   if (sitComp && sitComp.x !== undefined) {
-    pgV.set((P.x + sitComp.x) / 2, P.y + 0.85, (P.z + sitComp.z) / 2).project(camera);
+    me.root.updateWorldMatrix(true, true); me.head.getWorldPosition(pgV); pgV.set((P.x + sitComp.x) / 2, pgV.y + HEAD_UP, (P.z + sitComp.z) / 2).project(camera);
     mx = (pgV.x + 1) / 2 * vw; my = (1 - pgV.y) / 2 * vh;
   }
   const x = clamp(mx - cw / 2, 0, vw - cw), y = clamp(my - ch / 2, 0, vh - ch);
@@ -2884,6 +2884,7 @@ function updatePlayer(dt, t) {
 }
 
 const raycaster = new THREE.Raycaster();
+const camHeadV = new THREE.Vector3(), HEAD_UP = 0.12;
 const dirV = new THREE.Vector3(), wantV = new THREE.Vector3(), headV = new THREE.Vector3(), toCam = new THREE.Vector3();
 function updateCamera(dt) {
   if (panelOpen) cam.tyaw += dt * 0.4;
@@ -2895,7 +2896,11 @@ function updateCamera(dt) {
   cam.dist += (cam.tdist - cam.dist) * (1 - Math.exp(-dt * 5));
   const seatedPhoto = photoBusy && photoGuideKind === 'p' && sitComp && sitComp.x !== undefined;
   const th = (photoCk || (photoBusy && photoGuideKind === 'l')) ? 1.1 : seatedPhoto ? 0.95 : faceView ? 1.0 + clamp((6 - cam.dist) / 4, 0, 1) * 0.12 : 0.68 - clamp((6 - cam.dist) / 4, 0, 1) * 0.04;   // trọng tâm zoom ở bụng nhân vật (nhìn mặt thì ngang mặt)
-  if (seatedPhoto) wantV.set((P.x + sitComp.x) / 2, P.y + th, (P.z + sitComp.z) / 2); else wantV.set(P.x, P.y + th, P.z);   // ảnh ngồi chụp: trọng tâm ở đầu, giữa 2 người
+  const photoAim = seatedPhoto || (photoBusy && photoGuideKind === 'l');
+  if (photoAim) { me.root.updateWorldMatrix(true, true); me.head.getWorldPosition(camHeadV); }   // chụp ảnh: đầu người chụp nằm đúng giữa khung hình
+  if (seatedPhoto) wantV.set((P.x + sitComp.x) / 2, camHeadV.y + HEAD_UP, (P.z + sitComp.z) / 2);
+  else if (photoAim) wantV.set(P.x, camHeadV.y + HEAD_UP, P.z);
+  else wantV.set(P.x, P.y + th, P.z);
   camT.lerp(wantV, 1 - Math.exp(-dt * 8));
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   dirV.set(Math.sin(cam.yaw) * cp, sp, Math.cos(cam.yaw) * cp);
