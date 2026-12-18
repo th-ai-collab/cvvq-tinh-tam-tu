@@ -175,7 +175,6 @@
     <span><b>Cuộn</b> zoom</span>
     <span><b>E</b> tương tác</span>
     <span><b>Tab</b> chat</span>
-    <span><b>N</b> đổi buổi trong ngày</span>
     <span><b>M</b> âm thanh</span>
         <span><b>H</b> ẩn giao diện</span>
   </div>
@@ -2527,9 +2526,9 @@ window.addEventListener('keydown', e => {
   
   if (e.code === 'KeyH') { hudVisible = !hudVisible; hud.classList.toggle('hidden', !hudVisible); }
   if (e.code === 'KeyE' && !panelOpen) interactPress();
-  if (e.code === 'KeyN') cycleTime();
+  // N (đổi buổi) đã tắt: chỉ chạy theo giờ thực
   if (e.code === 'KeyV' && !panelOpen) toggleFace();   // nhìn mặt nhân vật (không ghi trong bảng hướng dẫn)
-  if (e.code === 'KeyK' && !panelOpen) toggleDemoFireworks();
+  // K (pháo hoa thử) đã tắt: chỉ bắn theo giờ thực
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !panelOpen && !modalOpen) { e.preventDefault(); chatOpen(); }
   if (e.code === 'Tab' && !panelOpen && !modalOpen) { e.preventDefault(); chatEl.classList.contains('open') ? chatClose() : chatOpen(); }
   if (e.code === 'Digit1' && !panelOpen) sitDo('photo');
