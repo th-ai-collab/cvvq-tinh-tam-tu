@@ -3139,12 +3139,12 @@ function applyMusicMode() {
   }
   [[music.tr, 'track'], [music.el, 'file']].forEach(([a, m]) => { if (!a) return; if (music.mode === m && !music.fwActive) a.play().catch(() => { }); else a.pause(); });
 }
-/* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1, 2 rồi 3, xong thì quay về nhạc nền */
+/* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1 đến 5, xong thì quay về nhạc nền */
 /* tiếng pháo hoa (file) phát nhỏ, không lấn nhạc */
 const fwSnd = new Audio('tieng-phao-hoa.mp3'); fwSnd.loop = true; fwSnd.preload = 'metadata'; fwSnd.volume = 0;
 function startFwMusic() {
   if (music.fwActive) return;
-  if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-2.mp3', 'nhac-phaohoa-3.mp3'].map(s => { const a = new Audio(s); a.preload = 'auto'; a.volume = 0; return a; }); }
+  if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-2.mp3', 'nhac-phaohoa-3.mp3', 'nhac-phaohoa-4.mp3', 'nhac-phaohoa-5.mp3'].map((s, i) => { const a = new Audio(s); a.preload = i ? 'metadata' : 'auto'; a.volume = 0; return a; }); }
   music.fwActive = true; music.fwI = 0; applyMusicMode();
   const next = () => {
     const a = music.fwA[music.fwI]; if (!a) { endFwMusic(); return; }
