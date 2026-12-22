@@ -3059,12 +3059,12 @@ function applyMusicMode() {
   }
   [[music.tr, 'track'], [music.el, 'file']].forEach(([a, m]) => { if (!a) return; if (music.mode === m && !music.fwActive) a.play().catch(() => { }); else a.pause(); });
 }
-/* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1 rồi file 2, xong thì quay về nhạc nền */
+/* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1, 2 rồi 3, xong thì quay về nhạc nền */
 /* tiếng pháo hoa (file) phát nhỏ, không lấn nhạc */
 const fwSnd = new Audio('tieng-phao-hoa.mp3'); fwSnd.loop = true; fwSnd.preload = 'metadata'; fwSnd.volume = 0;
 function startFwMusic() {
   if (music.fwActive) return;
-  if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-2.mp3'].map(s => { const a = new Audio(s); a.preload = 'auto'; a.volume = 0; return a; }); }
+  if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-2.mp3', 'nhac-phaohoa-3.mp3'].map(s => { const a = new Audio(s); a.preload = 'auto'; a.volume = 0; return a; }); }
   music.fwActive = true; music.fwI = 0; applyMusicMode();
   const next = () => {
     const a = music.fwA[music.fwI]; if (!a) { endFwMusic(); return; }
@@ -3849,6 +3849,7 @@ setInterval(() => {   // phòng đông gửi thưa hơn; đứng yên thì chỉ
 }, 30);
 /** Bấm "Bước vào": kiểm tra mật khẩu rồi vào đúng phòng. Trả về false nếu cần ở lại bảng. */
 function applyNet() {
+  if (roomsClosed()) { lockRooms(); return false; }
   const pw = codeIn.value.trim(), h = pwHash(pw);
   const room = ROOMS.find(r => r.h === h && (!ROOM_LOCK || r === ROOM_LOCK));
   if (!room) { setStatus(pw ? 'Mật khẩu chưa đúng, hãy thử lại.' : 'Hãy nhập mật khẩu phòng.'); return false; }
@@ -3875,6 +3876,26 @@ goBtn.addEventListener('click', () => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 });
 $('openPanel').addEventListener('click', () => { if (!panelOpen) openPanel(); });
+
+/* ---------- Khoá cả 2 phòng sau giao thừa 30 phút (00:30 ngày 6/2/2027 giờ Hà Nội) ---------- */
+const LOCK_AT = NEWYEAR_UTC + 30 * 60000;
+let clockSkew = 0, roomsLocked = false;   // lấy giờ máy chủ để chỉnh đồng hồ máy tính cũng không né được
+if (location.protocol.startsWith('http')) fetch(location.pathname + '?t=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(r => { const d = Date.parse(r.headers.get('date')); if (d) clockSkew = d - Date.now(); }).catch(() => { });
+function roomsClosed() { return Date.now() + clockSkew >= LOCK_AT; }
+function lockRooms() {
+  if (!roomsLocked) {
+    roomsLocked = true;
+    if (mic.on) toggleMic();
+    endGame(); if (fw.on) stopFireworks(); endFwMusic(); document.getElementById('countdown').className = '';
+    if (modalOpen) closeCard(); if (sit.active) standUp(); chatClose();
+    leaveNet();
+    if (!panelOpen) openPanel();
+    document.body.classList.remove('ingame'); hud.classList.add('hidden');
+  }
+  codeIn.value = ''; codeIn.disabled = true; goBtn.disabled = true; goBtn.textContent = 'Phòng đã khoá';
+  setStatus('Sân chùa đã đóng cửa sau đêm giao thừa (00:30 ngày 6/2/2027). Mật khẩu cũ không còn dùng được.');
+}
+setInterval(() => { if (!roomsLocked && roomsClosed()) lockRooms(); }, 1000);
 
 // cho phép kiểm thử từ ngoài
 window.__temple = { P, cam, boxes, circles, groundHeight, keys, net, remotes };
