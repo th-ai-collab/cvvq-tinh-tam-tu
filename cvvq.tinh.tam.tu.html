@@ -145,6 +145,13 @@
   #iBarWrap.show { opacity:1; }
   #iBar { display:block; height:100%; width:0; background:linear-gradient(90deg,#c9892a,#ffd37a); }
   @media (max-width:640px){ .keys{ font-size:11px; border-radius:16px; } .title h1{ font-size:17px; } }
+  #micBtn { display:none; pointer-events:auto; position:absolute; right:24px; bottom:184px; z-index:5; align-items:center; gap:8px; padding:9px 16px; border:2px solid rgba(226,176,80,.7); border-radius:14px; background:rgba(58,38,22,.9); color:#fbe9c2; font-weight:700; font-size:13px; font-family:inherit; cursor:pointer; }
+  body.ingame #micBtn { display:flex; } #micBtn.on { background:#2e7d32; border-color:#b9f6ca; color:#fff; } #micBtn kbd { background:#111; color:#ffd23a; border-radius:6px; padding:2px 7px; font-family:inherit; font-size:12px; }
+  #aList li { padding:4px 0; }
+  #gameBox { display:none; position:fixed; left:50%; top:96px; transform:translateX(-50%); z-index:8; width:min(360px,90vw); padding:12px 16px 14px; border-radius:14px; background:rgba(58,38,22,.93); border:1px solid rgba(226,176,80,.7); color:#fbe9c2; text-align:center; }
+  #gameBox.show { display:block; } #gameBox b { display:block; font-size:17px; color:#e2b050; } #gameBox span { display:block; margin:5px 0 9px; font-size:13px; min-height:18px; }
+  #gameBox .gbar { position:relative; height:14px; border-radius:7px; background:#2b1a0e; overflow:hidden; margin-bottom:10px; } #gameBox .gz { position:absolute; top:0; bottom:0; background:#4caf50; } #gameBox .gp { position:absolute; top:0; bottom:0; width:5px; margin-left:-2px; background:#ffd23a; }
+  #gameBox .gbtns { display:flex; gap:10px; justify-content:center; } #gameBox button { padding:8px 18px; border-radius:10px; border:1px solid #e2b050; background:#ffd23a; color:#111; font-family:inherit; font-weight:700; cursor:pointer; touch-action:manipulation; } #gameBox .gQuit { background:transparent; color:#fbe9c2; }
 </style>
 </head>
 <body>
@@ -176,6 +183,7 @@
     <span><b>E</b> tương tác</span>
     <span><b>Tab</b> chat</span>
     <span><b>M</b> âm thanh</span>
+    <span><b>B</b> bật/tắt mic</span>
         <span><b>H</b> ẩn giao diện</span>
   </div>
 </div>
@@ -974,7 +982,7 @@ const AV_SCALE = 0.38;   // nhân vật thiết kế cao ≈ 4 đơn vị → th
 let cheekTex = null;
 let fishDone = false, fishRemindAt = 0;   // thả cá là việc riêng, làm lúc nào cũng được
 const quest = { step: 1 };   // 0 thả cá · 1 cởi giày · 2 thắp hương · 3 xuống điện · 4 tìm giày · 5 mang giày · 6 xong
-const acts = { lixi: false, calli: false, food: false, pray: false, bench: false, photo: false, wish: false };
+const acts = { banhchung: false, keoco: false, baobo: false, dauvat: false, lixi: false, calli: false, food: false, pray: false, bench: false, photo: false, wish: false };
 const INC = { x: 0, z: -20.3, r: 1.7 };       // chỗ đứng trước bàn hương
 const RACK = { x: 1.7, z: -10.0 };            // chỗ để giày ở chân bậc thang
 const HOLD_TIME = 3.0;
@@ -2051,6 +2059,316 @@ quat(12.4, 20.5); quat(17.0, 20.5);
 }
 const xamGlow = makeGlow(XAM.sx, 0.07, XAM.sz, 1.0, 1.2);
 TARGETS.push({ id: 'xam', d: () => dist2(XAM.sx, XAM.sz), r: 1.6, vr: 5, glow: xamGlow, avail: () => !xamS.on, sub: 'Xin quẻ xăm đầu năm', use: startXam });
+/* ================================================================
+   Nấu bánh chưng (gói → luộc → ăn) · Đình làng: kéo co, nhảy bao bố, đấu vật
+================================================================ */
+const BC = { wrap: { x: 11.8, z: -6.6 }, pot: { x: 12.6, z: -9.8 }, eat: { x: 11.8, z: -13.0 }, COOK: 20 };
+const bc = { stage: 'none', t: 0, hiss: 0 };   // none · holding · cooking · done · ready
+const bcCarry = new THREE.Group(); scene.add(bcCarry); bcCarry.visible = false;
+const dongM = std(0x2f6b2a), latM = std(0xd9c27a), nepM = std(0xf3efd2), dauM = std(0xe8c547);
+function makeCake(parent, x, y, z, s) {   // bánh chưng vuông buộc lạt
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s || 1); parent.add(g);
+  mesh(BG(0.34, 0.14, 0.34), dongM, 0, 0, 0, g);
+  [-0.07, 0.07].forEach(d => { mesh(BG(0.02, 0.15, 0.35), latM, d, 0, 0, g); mesh(BG(0.35, 0.152, 0.02), latM, 0, 0, d, g); });
+  return g;
+}
+makeCake(bcCarry, 0, 0, 0, 0.9);
+const bcSteam = [], bcFlames = [];
+let bcPotCakes, bcPlate;
+{
+  // bàn gói bánh: lá dong, rá gạo nếp, bát đỗ xanh, lạt
+  const g = new THREE.Group(); g.position.set(BC.wrap.x, 0, BC.wrap.z); scene.add(g);
+  mesh(BG(1.7, 0.08, 1.0), M.wood, 0, 0.55, 0, g);
+  [[-0.75, -0.4], [0.75, -0.4], [-0.75, 0.4], [0.75, 0.4]].forEach(([x, z]) => mesh(BG(0.1, 0.55, 0.1), M.wood, x, 0.27, z, g));
+  for (let i = 0; i < 6; i++) { const lf = mesh(BG(0.5, 0.012, 0.22), std(i % 2 ? 0x3c7d30 : 0x2f6b2a), -0.45 + (i % 2) * 0.05, 0.6 + i * 0.013, -0.1, g); lf.rotation.y = (i - 3) * 0.12; }
+  mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.14, 12), std(0xb08a4a), 0.25, 0.66, -0.2, g); mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.03, 12), nepM, 0.25, 0.74, -0.2, g);
+  mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.12, 10), std(0x7a4a2a), 0.6, 0.65, 0.15, g); mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 10), dauM, 0.6, 0.71, 0.15, g);
+  mesh(BG(0.4, 0.02, 0.1), latM, -0.05, 0.6, 0.3, g);
+  makeCake(g, 0.2, 0.67, 0.25, 0.8);
+  addBox(BC.wrap.x, BC.wrap.z, 1.75, 1.05); ao(BC.wrap.x, BC.wrap.z, 3, 2.2, 0.7);
+  const s = textPlane('GÓI BÁNH CHƯNG', 1.7, 0.36, '#8a1f17', '#f0c860'); s.position.set(0, 1.35, -0.55); g.add(s);
+  [-0.8, 0.8].forEach(x => mesh(BG(0.06, 1.5, 0.06), M.wood, x, 0.75, -0.58, g));
+}
+{
+  // bếp củi + nồi bánh chưng
+  const g = new THREE.Group(); g.position.set(BC.pot.x, 0, BC.pot.z); scene.add(g);
+  [[0.62, 0], [-0.31, 0.54], [-0.31, -0.54]].forEach(([x, z]) => mesh(BG(0.32, 0.36, 0.32), std(0x8b5a44), x, 0.18, z, g));
+  for (let i = 0; i < 6; i++) { const a = i * 1.047, lg = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.85, 6), std(0x4a3020), Math.cos(a) * 0.42, 0.09, Math.sin(a) * 0.42, g); lg.rotation.z = Math.PI / 2; lg.rotation.y = -a; }
+  const fm = new THREE.MeshBasicMaterial({ color: 0xff8a1a, transparent: true, opacity: 0.92 });
+  for (let i = 0; i < 7; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 6), fm); const a = i * 0.9; f.position.set(Math.cos(a) * 0.3, 0.22, Math.sin(a) * 0.3); f.visible = false; g.add(f); bcFlames.push(f); }
+  mesh(new THREE.CylinderGeometry(0.62, 0.55, 0.85, 16), std(0x4a4f55, { metalness: 0.45, roughness: 0.5 }), 0, 0.8, 0, g);
+  mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.08, 16), std(0x6b7178, { metalness: 0.45, roughness: 0.5 }), 0, 1.24, 0, g);
+  mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.02, 16), std(0x7fa7b0), 0, 1.285, 0, g);
+  bcPotCakes = new THREE.Group(); g.add(bcPotCakes);
+  [[-0.2, -0.15], [0.2, -0.05], [-0.05, 0.24]].forEach(([x, z], i) => { const c = makeCake(bcPotCakes, x, 1.31, z, 0.9); c.rotation.y = i * 0.7; });
+  bcPotCakes.visible = false;
+  for (let i = 0; i < 10; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); g.add(p); bcSteam.push(p); }
+  circles.push({ x: BC.pot.x, z: BC.pot.z, r: 0.8 }); ao(BC.pot.x, BC.pot.z, 2.8, 2.8, 0.75);
+}
+{
+  // chiếu ăn bánh + mâm
+  const g = new THREE.Group(); g.position.set(BC.eat.x, 0, BC.eat.z); scene.add(g);
+  mesh(BG(2.0, 0.03, 1.4), std(0xd9b86a), 0, 0.02, 0, g); mesh(BG(2.0, 0.032, 0.12), std(0xb3171d), 0, 0.022, -0.55, g); mesh(BG(2.0, 0.032, 0.12), std(0xb3171d), 0, 0.022, 0.55, g);
+  mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 20), std(0x9e2f22), 0, 0.22, 0, g); mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.2, 10), M.wood, 0, 0.11, 0, g);
+  bcPlate = new THREE.Group(); g.add(bcPlate); bcPlate.visible = false;
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => { mesh(BG(0.15, 0.1, 0.15), nepM, sx * 0.1, 0.3, sz * 0.1, bcPlate); mesh(BG(0.152, 0.03, 0.152), dauM, sx * 0.1, 0.3, sz * 0.1, bcPlate); mesh(BG(0.155, 0.015, 0.155), dongM, sx * 0.1, 0.358, sz * 0.1, bcPlate); });
+  addBox(BC.eat.x, BC.eat.z, 0.9, 0.9);
+}
+const bcG1 = makeGlow(BC.wrap.x - 0.2, 0.07, BC.wrap.z + 1.1, 0.55, 0.75), bcG2 = makeGlow(BC.pot.x, 0.07, BC.pot.z, 1.05, 1.25), bcG3 = makeGlow(BC.eat.x, 0.07, BC.eat.z, 1.15, 1.35);
+TARGETS.push(
+  { id: 'bcwrap', d: () => dist2(BC.wrap.x - 0.2, BC.wrap.z + 1.1), r: 1.5, vr: 5, glow: bcG1, hold: 3, avail: () => bc.stage === 'none', lock: () => 'Bạn đang có một mẻ bánh chưng dở dang', sub: 'Giữ E để gói bánh chưng (lá dong, nếp, đỗ, thịt)', use: () => { bc.stage = 'holding'; sfx('pop'); toast('Gói xong! Mang bánh đến nồi luộc'); } },
+  { id: 'bcpot', d: () => dist2(BC.pot.x, BC.pot.z), r: 1.9, vr: 5, glow: bcG2, avail: () => bc.stage === 'holding' || bc.stage === 'done', lock: () => bc.stage === 'cooking' ? 'Bánh đang luộc, còn ' + Math.ceil(BC.COOK - bc.t) + ' giây' : bc.stage === 'none' ? 'Hãy gói bánh trước đã' : 'Mang bánh ra chiếu để ăn nhé', sub: () => bc.stage === 'done' ? 'Vớt bánh chưng' : 'Thả bánh vào nồi luộc', use: () => {
+    if (bc.stage === 'holding') { bc.stage = 'cooking'; bc.t = 0; sfx('splash'); toast('Bánh đã vào nồi. Canh lửa ' + BC.COOK + ' giây nhé'); }
+    else { bc.stage = 'ready'; sfx('found'); toast('Bánh chín thơm phức! Mang ra chiếu để ăn'); } } },
+  { id: 'bceat', d: () => dist2(BC.eat.x, BC.eat.z), r: 1.6, vr: 5, glow: bcG3, hold: 4, avail: () => bc.stage === 'ready', sub: 'Giữ E để ăn bánh chưng', use: () => { bc.stage = 'none'; acts.banhchung = true; setQuestUI(); sfx('clink'); say(me, 'Bánh chưng xanh, ngon quá!', 4.5); toast('Bạn đã ăn bánh chưng. Chúc năm mới no đủ!'); } }
+);
+function updateBC(dt, t) {
+  if (bc.stage === 'cooking') { bc.t += dt; if (bc.t >= BC.COOK) { bc.stage = 'done'; sfx('found'); toast('Nồi bánh chưng đã chín, ra vớt bánh thôi!'); } }
+  const fire = bc.stage === 'cooking' || bc.stage === 'done';
+  bcPotCakes.visible = fire;
+  bcFlames.forEach((f, i) => { f.visible = fire; if (fire) f.scale.set(1, 0.8 + 0.4 * Math.abs(Math.sin(t * 9 + i * 1.7)), 1); });
+  bcSteam.forEach((p, i) => { const u = (t * 0.35 + i / 10) % 1; p.position.set(Math.sin(i * 2.4 + t) * 0.28 * (0.4 + u), 1.35 + u * 1.5, Math.cos(i * 1.7 + t * 0.7) * 0.28 * (0.4 + u)); p.scale.setScalar(0.6 + u * 1.5); p.material.opacity = fire ? 0.32 * Math.sin(u * Math.PI) : 0; });
+  const eating = bc.stage === 'ready' && holdId === 'bceat' && holdT > 0.02;
+  bcPlate.visible = eating;
+  const carry = (bc.stage === 'holding' || bc.stage === 'ready') && !eating && !bowlS.has && !game && sit.k < 0.05;
+  bcCarry.visible = carry;
+  if (carry) { bcCarry.position.set(P.x + Math.sin(P.heading) * 0.36, P.y + P.jy + 0.66, P.z + Math.cos(P.heading) * 0.36); bcCarry.rotation.y = P.heading; me.armL.rotation.x = me.armR.rotation.x = -1.05; me.armL.rotation.z = 0.4; me.armR.rotation.z = -0.4; }
+}
+
+/* ---------- Đình làng ở sân trước cổng (phía tây) ---------- */
+{
+  const g = new THREE.Group(); g.position.set(-16.7, 0, 27.0); scene.add(g);
+  const redM = std(0x9e2f22), roofM = std(0x7a3b28), goldM = M.gold;
+  mesh(BG(2.6, 0.35, 7.6), std(0xbdb4a2), 0, 0.175, 0, g);
+  mesh(BG(0.25, 2.3, 7.0), std(0xe9d9b2), -1.0, 1.5, 0, g);
+  [-3.2, -1.1, 1.1, 3.2].forEach(z => { mesh(new THREE.CylinderGeometry(0.14, 0.17, 2.3, 10), redM, 1.0, 1.5, z, g); mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 10), std(0x8a8378), 1.0, 0.4, z, g); });
+  mesh(BG(0.22, 0.25, 7.0), redM, 1.0, 2.75, 0, g);
+  const r1 = mesh(BG(2.2, 0.18, 8.4), roofM, 0.75, 3.15, 0, g); r1.rotation.z = -0.42;
+  const r2m = mesh(BG(2.2, 0.18, 8.4), roofM, -0.95, 3.15, 0, g); r2m.rotation.z = 0.42;
+  mesh(BG(0.22, 0.22, 7.8), goldM, -0.1, 3.66, 0, g);
+  [-4.1, 4.1].forEach(z => { const c = mesh(BG(0.22, 0.7, 0.22), goldM, -0.1, 3.9, z, g); c.rotation.x = z > 0 ? 0.6 : -0.6; });
+  const s = textPlane('ĐÌNH LÀNG', 2.4, 0.55, '#8a1f17', '#f0c860'); s.position.set(1.16, 2.45, 0); s.rotation.y = Math.PI / 2; g.add(s);
+  [-2.2, 2.2].forEach(z => { const ln = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), std(0xd23a2a, { emissive: 0xff5a28, emissiveIntensity: 0.8 })); ln.scale.y = 1.2; ln.position.set(1.15, 2.3, z); g.add(ln); });
+  mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.7, 14), redM, 0.3, 0.75, 0, g).rotation.z = Math.PI / 2;   // trống làng
+  addBox(-16.7, 27.0, 2.6, 7.6); ao(-16.7, 27.0, 4.5, 10, 0.7);
+}
+const KC = { x: -7.6, z: 24.4 }, VAT = { x: -5.2, z: 27.4, r: 1.5 }, BB = { x0: -1.6, x1: -8.8, z: 30.7, dz: 0.7 };
+const flatM = c => new THREE.MeshBasicMaterial({ color: c });
+function floorRect(x, z, w, d, c, y) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), flatM(c)); m.rotation.x = -Math.PI / 2; m.position.set(x, y || 0.02, z); scene.add(m); return m; }
+// sới vật
+{ const a = new THREE.Mesh(new THREE.CircleGeometry(VAT.r, 40), std(0xd8b872)); a.rotation.x = -Math.PI / 2; a.position.set(VAT.x, 0.018, VAT.z); scene.add(a);
+  const b = new THREE.Mesh(new THREE.RingGeometry(VAT.r - 0.14, VAT.r, 48), flatM(0xb3171d)); b.rotation.x = -Math.PI / 2; b.position.set(VAT.x, 0.024, VAT.z); scene.add(b); }
+// đường đua bao bố
+floorRect(BB.x0, BB.z, 0.14, BB.dz * 3, 0xffffff); floorRect(BB.x1, BB.z, 0.2, BB.dz * 3, 0xb3171d);
+for (let i = 0; i < 4; i++) floorRect((BB.x0 + BB.x1) / 2, BB.z + (i - 1.5) * BB.dz, Math.abs(BB.x1 - BB.x0), 0.05, 0xf3e6c4);
+// dây kéo co
+floorRect(KC.x, KC.z, 0.1, 1.6, 0xffffff);
+const rope = new THREE.Group(); rope.position.set(KC.x, 0.62, KC.z); scene.add(rope);
+{ const m = mesh(new THREE.CylinderGeometry(0.045, 0.045, 6.4, 8), std(0xc9a15a), 0, 0, 0, rope); m.rotation.z = Math.PI / 2; mesh(BG(0.12, 0.34, 0.06), std(0xd8302f), 0, -0.15, 0, rope); }
+function postSign(x, z, text) { mesh(BG(0.1, 1.5, 0.1), M.wood, x, 0.75, z); const s = textPlane(text, 1.5, 0.4, '#8a1f17', '#f0c860'); s.position.set(x, 1.65, z + 0.06); scene.add(s); addBox(x, z, 0.14, 0.14); }
+postSign(KC.x, 23.2, 'KÉO CO'); postSign(VAT.x - 2.2, 28.6, 'ĐẤU VẬT'); postSign(BB.x0 + 0.9, 31.6, 'NHẢY BAO BỐ');
+const kid = (name, top, bottom, hat) => ({ name, outfit: 'baba', top, bottom, skin: '#efc79b', hair: 'short', hairc: '#1e1612', hat: hat || 'none' });
+function festBot(cfg, x, z, h) { const A = buildAvatar(cfg); A.root.position.set(x, 0, z); A.root.rotation.y = h; scene.add(A.root); return { A, x, z, h, x0: x, z0: z, h0: h }; }
+const kcMates = [festBot(kid('Anh Tí', '#c0392b', '#2b2b2b'), -10.9, KC.z, Math.PI / 2), festBot(kid('Chị Mơ', '#c0392b', '#2b2b2b'), -11.8, KC.z, Math.PI / 2)];
+const kcFoes = [festBot(kid('Anh Tèo', '#3a6ea5', '#2b2b2b'), -5.2, KC.z, -Math.PI / 2), festBot(kid('Chị Na', '#3a6ea5', '#2b2b2b'), -4.3, KC.z, -Math.PI / 2), festBot(kid('Anh Bờm', '#3a6ea5', '#2b2b2b'), -3.4, KC.z, -Math.PI / 2)];
+const vatFoe = festBot({ name: 'Đô vật Trạch', outfit: 'baba', top: '#efc79b', bottom: '#a8231c', skin: '#efc79b', hair: 'bald', hairc: '#1e1612', hat: 'none' }, VAT.x + 0.9, VAT.z - 0.5, -Math.PI / 2);
+const racers = [festBot(kid('Bé Sen', '#f08ab4', '#3a6ea5', 'non'), BB.x0, BB.z - BB.dz, -Math.PI / 2), festBot(kid('Cu Đậu', '#6fd0b8', '#5e3a1c'), BB.x0, BB.z + BB.dz, -Math.PI / 2)];
+function makeSack() { const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.27, 0.23, 0.5, 10), std(0xb89a62), 0, 0.26, 0, g); mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.05, 10), std(0x8a6f3f), 0, 0.51, 0, g); return g; }
+racers.forEach(r => { r.A.root.add(makeSack()); r.A.root.children[r.A.root.children.length - 1].scale.setScalar(1 / AV_SCALE); });
+const mySack = makeSack(); scene.add(mySack); mySack.visible = false;
+
+/* ---------- Điều khiển trò chơi ---------- */
+let game = null;
+const gBox = document.createElement('div'); gBox.id = 'gameBox';
+gBox.innerHTML = '<b></b><span></span><div class="gbar"><i class="gz"></i><i class="gp"></i></div><div class="gbtns"><button type="button" class="gGo">Nhấn E</button><button type="button" class="gQuit">Thoát (Esc)</button></div>';
+document.body.appendChild(gBox);
+const gTitle = gBox.querySelector('b'), gMsg = gBox.querySelector('span'), gBar = gBox.querySelector('.gbar'), gZone = gBox.querySelector('.gz'), gPtr = gBox.querySelector('.gp'), gGo = gBox.querySelector('.gGo');
+gGo.addEventListener('click', () => { gGo.blur(); gamePress(); });
+gBox.querySelector('.gQuit').addEventListener('click', () => endGame());
+window.addEventListener('keydown', e => { if (game && !typing() && ['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) endGame(); });
+function startGame(type) {
+  if (game || sit.active) return;
+  bowlS.eating = false;
+  game = { type, t: 0, cd: 3, lastN: 4, pos: 0, over: 0, cool: 0, air: 0, stun: 0, dist: 0, rivals: racers.map(() => ({ d: 0, air: 0, wait: rand(0, 0.25), y: 0 })), cam: { tyaw: cam.tyaw, tpitch: cam.tpitch, tdist: cam.tdist }, back: { x: P.x, z: P.z, h: P.heading } };
+  P.vx = P.vz = 0; P.jy = P.jv = 0;
+  cam.tyaw = cam.yaw + angDiff(cam.yaw, 0); cam.tpitch = 0.72; cam.tdist = 11;
+  const zz = type === 'vat';
+  gBox.classList.add('show'); gBar.style.display = type === 'bao' ? 'none' : 'block';
+  gZone.style.left = zz ? '38%' : '50%'; gZone.style.width = zz ? '24%' : '2px';
+  gTitle.textContent = type === 'kc' ? 'Kéo co' : type === 'vat' ? 'Đấu vật' : 'Nhảy bao bố';
+  placeGame(); sfx('wood');
+}
+function endGame(msg) {
+  if (!game) return;
+  const g = game; game = null; gBox.classList.remove('show'); mySack.visible = false;
+  cam.tyaw = g.cam.tyaw; cam.tpitch = g.cam.tpitch; cam.tdist = g.cam.tdist;
+  if (g.type === 'bao') { P.x = BB.x0; P.z = BB.z; }
+  P.jy = P.jv = 0;
+  [...kcMates, ...kcFoes, vatFoe, ...racers].forEach(b => { b.x = b.x0; b.z = b.z0; b.A.root.position.set(b.x0, 0, b.z0); b.A.root.rotation.y = b.h0; });
+  rope.position.x = KC.x;
+  if (msg) toast(msg);
+}
+function gamePress() {
+  const g = game; if (!g) return;
+  if (g.over) return;
+  if (g.cd > 0) return;
+  if (g.type === 'kc') { g.pos += 0.05; if (Math.random() < 0.25) sfx('wood'); }
+  else if (g.type === 'vat') {
+    if (g.cool > 0) return; g.cool = 0.35;
+    const u = needle(g.t);
+    if (u > 0.38 && u < 0.62) { g.pos += 0.24; sfx('pop'); gMsg.textContent = 'Đòn đẹp!'; } else { g.pos -= 0.14; sfx('wood'); gMsg.textContent = 'Hụt đòn, đối thủ lấn tới!'; }
+  } else {
+    if (g.stun > 0) return;
+    if (g.air > 0) { g.stun = 1.1; g.air = 0; P.jy = P.jv = 0; sfx('splash'); gMsg.textContent = 'Vấp ngã! Đợi chạm đất rồi mới nhảy tiếp'; }
+    else { g.air = 0.4; P.jv = 2.8; sfx('jump'); gMsg.textContent = 'Nhảy!'; }
+  }
+}
+const needle = t => { const u = (t * 0.85) % 1; return u < 0.5 ? u * 2 : 2 - u * 2; };
+function pose(A, lean, arm) { A.armL.rotation.x = A.armR.rotation.x = arm; A.armL.rotation.z = 0.25; A.armR.rotation.z = -0.25; if (A.upper) A.upper.rotation.x = lean; }
+function placeGame() {
+  const g = game, t = nowT;
+  if (g.type === 'kc') {
+    const off = -g.pos * 1.2; rope.position.x = KC.x + off;
+    P.x = -10.0 + off; P.z = KC.z; P.heading = Math.PI / 2;
+    const tug = g.cd > 0 || g.over ? 0 : Math.sin(t * 11) * 0.07;
+    kcMates.forEach(b => { b.x = b.x0 + off; b.A.root.position.set(b.x, 0, b.z); animAvatar(b.A, 0, 0, t); pose(b.A, -0.3 + tug, -1.3); });
+    kcFoes.forEach(b => { b.x = b.x0 + off; b.A.root.position.set(b.x, 0, b.z); animAvatar(b.A, 0, 0, t); pose(b.A, -0.3 - tug, -1.3); });
+  } else if (g.type === 'vat') {
+    const c = VAT.x + g.pos * 1.2;
+    P.x = c - 0.36; P.z = VAT.z; P.heading = Math.PI / 2;
+    vatFoe.A.root.position.set(c + 0.36, 0, VAT.z); vatFoe.A.root.rotation.y = -Math.PI / 2; animAvatar(vatFoe.A, 0, 0, t);
+    pose(vatFoe.A, 0.22 + Math.sin(t * 7) * 0.05, -1.35);
+  } else {
+    P.x = BB.x0 - g.dist; P.z = BB.z; P.heading = -Math.PI / 2;
+    racers.forEach((b, i) => { const r = g.rivals[i]; b.A.root.position.set(BB.x0 - r.d, r.y, b.z0); animAvatar(b.A, 0, 0, t); });
+    mySack.visible = true;
+  }
+}
+function updateGame(dt, t) {
+  kcMates.concat(kcFoes, [vatFoe], racers).forEach(b => { if (!game) animAvatar(b.A, 0, 0, t + b.x0); });
+  const g = game; if (!g) return;
+  if (panelOpen) { endGame(); return; }
+  const len = Math.abs(BB.x1 - BB.x0);
+  if (g.over) { g.over -= dt; if (g.over <= 0) { endGame(); return; } }
+  else if (g.cd > 0) {
+    g.cd -= dt; const n = Math.ceil(g.cd);
+    if (n !== g.lastN && n > 0) { g.lastN = n; sfx('pop'); }
+    gMsg.textContent = 'Chuẩn bị… ' + Math.max(1, n);
+    if (g.cd <= 0) { sfx('found'); gMsg.textContent = g.type === 'kc' ? 'Kéo! Nhấn E thật nhanh' : g.type === 'vat' ? 'Nhấn E khi vạch vàng nằm trong vùng xanh' : 'Nhấn E để nhảy, chạm đất mới nhảy tiếp'; }
+  } else {
+    g.t += dt; g.cool -= dt;
+    if (g.type === 'kc') {
+      g.pos -= dt * (0.23 + 0.09 * Math.sin(g.t * 1.7));
+      const win = g.pos >= 1 || (g.t > 15 && g.pos > 0), lose = g.pos <= -1 || (g.t > 15 && g.pos <= 0);
+      if (win || lose) finishGame(win, win ? 'Đội bạn thắng kéo co!' : 'Đội bên kia thắng rồi, thử lại nhé', 'keoco');
+    } else if (g.type === 'vat') {
+      g.pos -= dt * 0.07;
+      if (g.pos >= 1 || g.pos <= -1) finishGame(g.pos > 0, g.pos > 0 ? 'Bạn đẩy đô vật ra khỏi sới. Thắng!' : 'Bạn bị đẩy khỏi sới, thử lại nhé', 'dauvat');
+    } else {
+      if (g.stun > 0) g.stun -= dt;
+      if (g.air > 0) { const s = Math.min(dt, g.air); g.air -= s; g.dist += 0.72 * s / 0.4; if (g.air < 1e-4) g.air = 0; }
+      g.rivals.forEach(r => {
+        if (r.d >= len) { r.y = 0; return; }
+        if (r.air > 0) { const s = Math.min(dt, r.air); r.air -= s; r.d += 0.72 * s / 0.4; r.y = Math.sin(Math.max(0, r.air) / 0.4 * Math.PI) * 0.26; }
+        else { r.y = 0; r.wait -= dt; if (r.wait <= 0) { r.air = 0.4; r.wait = rand(0.1, 0.34) + (Math.random() < 0.07 ? 0.8 : 0); } }
+      });
+      if (g.dist >= len) { const rank = 1 + g.rivals.filter(r => r.d >= len).length; finishGame(rank === 1, rank === 1 ? 'Bạn về nhất cuộc đua bao bố!' : 'Bạn về thứ ' + rank + ' trong 3 người', 'baobo'); }
+    }
+  }
+  placeGame();
+  const meA = me;
+  if (g.type === 'kc') pose(meA, -0.3 + (g.cd > 0 || g.over ? 0 : Math.sin(t * 11) * 0.07), -1.3);
+  else if (g.type === 'vat') pose(meA, 0.22, -1.35);
+  else { pose(meA, g.stun > 0 ? 0.9 : 0.05, -0.7); mySack.position.set(P.x, P.y + P.jy, P.z); }
+  me.root.position.set(P.x, P.y + P.jy, P.z); me.root.rotation.y = P.heading;
+  gPtr.style.left = (g.type === 'vat' ? needle(g.t) * 100 : clamp(50 - g.pos * 50, 0, 100)) + '%';
+  gGo.style.visibility = g.over ? 'hidden' : 'visible';
+}
+function finishGame(win, msg, act) {
+  game.over = 2.4; gMsg.textContent = msg; acts[act] = true; setQuestUI();
+  if (win) { sfx('lixi'); say(me, 'Thắng rồi! Vui quá!', 3.5); } else sfx('clink');
+  toast(msg);
+}
+const kcGlow = makeGlow(-10.0, 0.07, KC.z, 0.55, 0.75), vatGlow = makeGlow(VAT.x, 0.07, VAT.z, VAT.r, VAT.r + 0.2), bbGlow = makeGlow(BB.x0, 0.07, BB.z, 0.45, 0.65);
+TARGETS.push(
+  { id: 'keoco', d: () => dist2(-10.0, KC.z), r: 1.3, vr: 6, glow: kcGlow, avail: () => !game, sub: 'Chơi kéo co', use: () => startGame('kc') },
+  { id: 'dauvat', d: () => dist2(VAT.x, VAT.z), r: VAT.r, vr: 6, glow: vatGlow, avail: () => !game, sub: 'Vào sới đấu vật', use: () => startGame('vat') },
+  { id: 'baobo', d: () => dist2(BB.x0, BB.z), r: 1.3, vr: 6, glow: bbGlow, avail: () => !game, sub: 'Thi nhảy bao bố', use: () => startGame('bao') }
+);
+
+/* ================================================================
+   Mic: nói chuyện trực tiếp, tiếng nhỏ dần theo khoảng cách
+================================================================ */
+const mic = { on: false, busy: false, stream: null, out: new Map(), in: new Map() };
+const micBtn = document.createElement('button'); micBtn.id = 'micBtn'; micBtn.type = 'button';
+function micUI() { micBtn.innerHTML = (mic.on ? '🎤 Mic đang bật' : '🔇 Mic đang tắt') + ' <kbd>B</kbd>'; micBtn.classList.toggle('on', mic.on); }
+document.getElementById('hud').appendChild(micBtn); micUI();
+micBtn.addEventListener('click', () => { micBtn.blur(); toggleMic(); });
+window.addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat && !typing() && !panelOpen && !e.ctrlKey && !e.metaKey) toggleMic(); });
+async function toggleMic() {
+  if (mic.busy) return;
+  if (mic.on) {
+    mic.on = false; micUI();
+    mic.out.forEach(c => { try { c.close(); } catch (e) { } }); mic.out.clear();
+    if (mic.stream) mic.stream.getTracks().forEach(tr => tr.stop()); mic.stream = null;
+    broadcast({ t: 'mic', on: false }); toast('Đã tắt mic'); return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Trình duyệt này không dùng được mic'); return; }
+  mic.busy = true;
+  try {
+    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    mic.on = true; micUI(); if (actx && actx.state === 'suspended') actx.resume();
+    net.conns.forEach((c, id) => callPeer(id));
+    toast('Đã bật mic. Người đứng gần sẽ nghe thấy bạn');
+  } catch (e) { toast('Chưa được phép dùng mic. Hãy cho phép mic trong trình duyệt'); }
+  mic.busy = false;
+}
+function callPeer(id) {
+  if (!mic.on || !net.peer || mic.out.has(id)) return;
+  let c; try { c = net.peer.call(id, mic.stream); } catch (e) { return; }
+  if (c) mic.out.set(id, c);
+}
+function hearCall(call) {
+  call.on('stream', stream => {
+    const id = call.peer, old = mic.in.get(id);
+    if (old && old.stream === stream) return;
+    dropVoice(id);
+    const el = new Audio(); el.srcObject = stream; el.muted = true; el.play().catch(() => { });
+    const v = { call, stream, el, gain: null, pan: null };
+    if (actx) {
+      try {
+        const src = actx.createMediaStreamSource(stream); v.gain = actx.createGain(); v.gain.gain.value = 0;
+        if (actx.createStereoPanner) { v.pan = actx.createStereoPanner(); src.connect(v.gain); v.gain.connect(v.pan); v.pan.connect(actx.destination); }
+        else { src.connect(v.gain); v.gain.connect(actx.destination); }
+        if (actx.state === 'suspended') actx.resume();
+      } catch (e) { v.gain = null; }
+    }
+    if (!v.gain) { el.muted = false; el.volume = 0; }
+    mic.in.set(id, v);
+    const r = remotes.get(id); if (r) toast(r.cfg.name + ' đã bật mic');
+  });
+  call.answer();
+}
+function dropVoice(id) {
+  const v = mic.in.get(id); if (!v) return;
+  mic.in.delete(id);
+  try { v.el.pause(); v.el.srcObject = null; } catch (e) { }
+  try { if (v.gain) v.gain.disconnect(); if (v.pan) v.pan.disconnect(); } catch (e) { }
+  try { v.call.close(); } catch (e) { }
+}
+function voiceGone(id) { dropVoice(id); const c = mic.out.get(id); if (c) { try { c.close(); } catch (e) { } mic.out.delete(id); } }
+/** Nghe rõ trong 2,5 m, nhỏ dần, quá 18 m thì không nghe nữa */
+const voiceLevel = d => Math.pow(clamp(1 - (d - 2.5) / 15.5, 0, 1), 1.6);
+function updateVoice() {
+  if (!mic.in.size) return;
+  mic.in.forEach((v, id) => {
+    const r = remotes.get(id), ok = r && r.seen && !muted;
+    const dx = ok ? r.x - P.x : 0, dz = ok ? r.z - P.z : 0, d = Math.hypot(dx, dz), lv = ok ? voiceLevel(d) : 0;
+    if (v.gain) { v.gain.gain.setTargetAtTime(lv * 1.4, actx.currentTime, 0.12); if (v.pan) v.pan.pan.setTargetAtTime(clamp((dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) / Math.max(d, 3), -1, 1) * 0.7, actx.currentTime, 0.12); }
+    else v.el.volume = lv;
+  });
+}
+
 const EATOBJ = { id: 'eat', hold: 1, _av: true, sub: 'Giữ E để ăn cơm chay', use() { } };
 const GREETOBJ = { id: 'greet', _av: true, sub: 'Chào hỏi · chúc Tết', use: doGreet };
 
@@ -2061,15 +2379,16 @@ document.getElementById('bWish').addEventListener('click', () => sitDo('wish'));
 function interactPress() {
   if (modalOpen) { closeCard(); return; }
   if (fwFrameOn) { takeFwShot(); return; }
+  if (game) { gamePress(); return; }
   const o = promptObj; if (!o) return;
   if (o._av) { if (!o.hold) o.use(); }
   else if (o._lk) toast(o._lk);
 }
 function updateInteract(dt, t) {
   nowT = t;
-  updateBell(dt); updateLion(dt); updateXam(dt); updateFish(t); updateIncense(t); updateLost(t); updateWriting(dt); updateNPCs(dt, t);
+  updateBC(dt, t); updateGame(dt, t); updateVoice(); updateBell(dt); updateLion(dt); updateXam(dt); updateFish(t); updateIncense(t); updateLost(t); updateWriting(dt); updateNPCs(dt, t);
   updateBenchBots(dt, t); updateSocial(dt, t); updateBubbles(t); updateShoeHint(t); updateIncSign(t);
-  const on = !panelOpen && !modalOpen;
+  const on = !panelOpen && !modalOpen && !game;
   if (shoeBlocked) { shoeBlocked = false; if (t - shoeMsgAt > 2.5) { shoeMsgAt = t; toast('Hãy cởi giày ở chân bậc thang trước khi lên chính điện'); } }
   if (exitBlocked) { exitBlocked = false; if (t - exitMsgAt > 2.5) { exitMsgAt = t; toast('Hãy thắp hương trước khi rời chính điện'); } }
   if (!fishDone && on && t > fishRemindAt && Math.hypot(P.x - POND.x, P.z - POND.z) < POND.rim + 3.5) { fishRemindAt = t + 45; toast('Bạn có thể thả cá xuống hồ sen, nhấn E khi lại gần hồ'); }
@@ -2140,7 +2459,7 @@ const QUESTS = [
   { t: () => 'Lên chính điện thắp hương', s: () => 'Giữ phím E 3 giây trước bàn hương (chưa xong thì chưa rời chính điện)', done: () => quest.step >= 3, active: () => quest.step === 2 },
   { t: () => quest.step >= 3 ? 'Tìm chiếc giày còn lại' : '???', s: () => quest.step < 3 ? 'Hãy hoàn thành các việc trước' : quest.step === 3 ? 'Rời chính điện, quay lại chân bậc thang lấy giày' : quest.step === 4 ? ('Gợi ý: ' + shoeClue() + '. Theo mũi tên trên màn hình') : 'Mang giày về chân bậc thang, nhấn E', done: () => quest.step >= 6, active: () => quest.step >= 3 && quest.step < 6 }
 ];
-const ACT_DEFS = [['lixi', 'Nhận lì xì từ sư thầy'], ['calli', 'Xin chữ thư pháp của ông đồ'], ['food', 'Ăn hết bát cơm chay miễn phí'], ['pray', 'Ngồi lạy Phật trên thảm'], ['bench', 'Ngồi nghỉ trên ghế đá'], ['photo', 'Chụp ảnh cùng một người bạn'], ['wish', 'Chúc Tết một người']];
+const ACT_DEFS = [['lixi', 'Nhận lì xì từ sư thầy'], ['calli', 'Xin chữ thư pháp của ông đồ'], ['food', 'Ăn hết bát cơm chay miễn phí'], ['pray', 'Ngồi lạy Phật trên thảm'], ['bench', 'Ngồi nghỉ trên ghế đá'], ['photo', 'Chụp ảnh cùng một người bạn'], ['wish', 'Chúc Tết một người'], ['banhchung', 'Gói, luộc và ăn bánh chưng'], ['keoco', 'Kéo co ở đình làng'], ['baobo', 'Nhảy bao bố'], ['dauvat', 'Đấu vật']];
 const qList = document.getElementById('qList'), aList = document.getElementById('aList');
 QUESTS.forEach(() => { const li = document.createElement('li'); li.innerHTML = '<span class="dot"></span><div><b></b><small></small></div>'; qList.appendChild(li); });
 ACT_DEFS.forEach(() => { const li = document.createElement('li'); li.innerHTML = '<span class="dot"></span><div><b></b></div>'; aList.appendChild(li); });
@@ -2528,12 +2847,12 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !panelOpen) interactPress();
   // N (đổi buổi) đã tắt: chỉ chạy theo giờ thực
   if (e.code === 'KeyV' && !panelOpen) toggleFace();   // nhìn mặt nhân vật (không ghi trong bảng hướng dẫn)
-  // K (pháo hoa thử) đã tắt: chỉ bắn theo giờ thực
+  if (e.code === 'KeyK' && !panelOpen) toggleDemoFireworks();
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !panelOpen && !modalOpen) { e.preventDefault(); chatOpen(); }
   if (e.code === 'Tab' && !panelOpen && !modalOpen) { e.preventDefault(); chatEl.classList.contains('open') ? chatClose() : chatOpen(); }
   if (e.code === 'Digit1' && !panelOpen) sitDo('photo');
   if (e.code === 'Digit2' && !panelOpen) sitDo('wish');
-  if (e.code === 'Space' && !panelOpen && !modalOpen && !sit.active && sit.k < 0.05 && P.jy === 0 && P.jv === 0) { P.jv = 4.6; sfx('jump'); }
+  if (e.code === 'Space' && !game && !panelOpen && !modalOpen && !sit.active && sit.k < 0.05 && P.jy === 0 && P.jv === 0) { P.jv = 4.6; sfx('jump'); }
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -2841,7 +3160,7 @@ function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= 
 function updatePlayer(dt, t) {
   if (sit.active && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight)) standUp();
   updateSit(dt);
-  const on = !panelOpen && !modalOpen && !sit.active && sit.k < 0.05;
+  const on = !panelOpen && !modalOpen && !game && !sit.active && sit.k < 0.05;
   let ix = on ? ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) : 0;
   let iy = on ? ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0) : 0;
   const len = Math.hypot(ix, iy);
@@ -2857,7 +3176,7 @@ function updatePlayer(dt, t) {
 
   const ox = P.x, oz = P.z;
   const dist = Math.hypot(P.vx, P.vz) * dt, n = Math.max(1, Math.ceil(dist / 0.1));
-  if (!sit.active && sit.k < 0.05) for (let i = 0; i < n; i++) stepMove(P.vx * dt / n, P.vz * dt / n);   // đang ngồi thì không để va chạm đẩy nhân vật ra khỏi ghế
+  if (!game && !sit.active && sit.k < 0.05) for (let i = 0; i < n; i++) stepMove(P.vx * dt / n, P.vz * dt / n);   // đang ngồi thì không để va chạm đẩy nhân vật ra khỏi ghế
   const actual = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-4);
   P.speed += (actual - P.speed) * (1 - Math.exp(-dt * 10));
 
@@ -3389,7 +3708,7 @@ function updateRemoteCfg(id, c) {
 function removeRemote(id, quiet) {
   const r = remotes.get(id); if (!r) return;
   if (!quiet) toast(r.cfg.name + ' đã rời sân chùa');
-  disposeAvatar(r.A); remotes.delete(id); updateRoomTag(); tuneRemoteLoad();
+  voiceGone(id); disposeAvatar(r.A); remotes.delete(id); updateRoomTag(); tuneRemoteLoad();
 }
 function remoteState(id, a) {
   const r = remotes.get(id); if (!r || !Array.isArray(a) || a.length < 4) return;
@@ -3439,6 +3758,7 @@ function joinMesh(room) {
       for (let k = 0; k < MAXP; k++) if (k !== s) dialSlot(peer, room, k, gen);
     });
     peer.on('connection', conn => attachConn(conn, 'them', gen));
+    peer.on('call', call => { if (gen === net.gen) hearCall(call); });
     peer.on('error', err => {
       if (gen !== net.gen || net.peer !== peer) return;
       if (err.type === 'unavailable-id') { try { peer.destroy(); } catch (e) { } trySlot(s + 1); }
@@ -3465,6 +3785,7 @@ function attachConn(conn, dialer, gen) {
       net.conns.set(id, conn); try { ex.close(); } catch (e) { }
     } else net.conns.set(id, conn);
     try { conn.send({ t: 'hello', cfg: myCfg() }); } catch (e) { }
+    callPeer(id);
   });
   conn.on('data', d => onPeerData(id, d));
   conn.on('close', () => { if (net.conns.get(id) === conn) { net.conns.delete(id); removeRemote(id); } });
@@ -3473,6 +3794,7 @@ function attachConn(conn, dialer, gen) {
 function onPeerData(id, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'hello') addRemote(id, d.cfg);
+  else if (d.t === 'mic' && d.on === false) dropVoice(id);
   else if (d.t === 's') remoteState(id, d.p);
   else if (d.t === 'cfg' && remotes.has(id)) updateRemoteCfg(id, d.cfg);
   else if (d.t === 'say' && typeof d.text === 'string') sayRemote(id, d.text.slice(0, 90));
