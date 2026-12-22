@@ -2167,18 +2167,21 @@ const rope = new THREE.Group(); rope.position.set(KC.x, 0.62, KC.z); scene.add(r
 { const m = mesh(new THREE.CylinderGeometry(0.045, 0.045, 6.4, 8), std(0xc9a15a), 0, 0, 0, rope); m.rotation.z = Math.PI / 2; mesh(BG(0.12, 0.34, 0.06), std(0xd8302f), 0, -0.15, 0, rope); }
 function postSign(x, z, text) { mesh(BG(0.1, 1.5, 0.1), M.wood, x, 0.75, z); const s = textPlane(text, 1.5, 0.4, '#8a1f17', '#f0c860'); s.position.set(x, 1.65, z + 0.06); scene.add(s); addBox(x, z, 0.14, 0.14); }
 postSign(KC.x, 23.2, 'KÉO CO'); postSign(VAT.x - 2.2, 28.6, 'ĐẤU VẬT'); postSign(BB.x0 + 0.9, 31.6, 'NHẢY BAO BỐ');
-const kid = (name, top, bottom, hat) => ({ name, outfit: 'baba', top, bottom, skin: '#efc79b', hair: 'short', hairc: '#1e1612', hat: hat || 'none' });
-function festBot(cfg, x, z, h) { const A = buildAvatar(cfg); A.root.position.set(x, 0, z); A.root.rotation.y = h; scene.add(A.root); return { A, x, z, h, x0: x, z0: z, h0: h }; }
-const kcMates = [festBot(kid('Anh Tí', '#c0392b', '#2b2b2b'), -10.9, KC.z, Math.PI / 2), festBot(kid('Chị Mơ', '#c0392b', '#2b2b2b'), -11.8, KC.z, Math.PI / 2)];
-const kcFoes = [festBot(kid('Anh Tèo', '#3a6ea5', '#2b2b2b'), -5.2, KC.z, -Math.PI / 2), festBot(kid('Chị Na', '#3a6ea5', '#2b2b2b'), -4.3, KC.z, -Math.PI / 2), festBot(kid('Anh Bờm', '#3a6ea5', '#2b2b2b'), -3.4, KC.z, -Math.PI / 2)];
-const vatFoe = festBot({ name: 'Đô vật Trạch', outfit: 'baba', top: '#efc79b', bottom: '#a8231c', skin: '#efc79b', hair: 'bald', hairc: '#1e1612', hat: 'none' }, VAT.x + 0.9, VAT.z - 0.5, -Math.PI / 2);
-const racers = [festBot(kid('Bé Sen', '#f08ab4', '#3a6ea5', 'non'), BB.x0, BB.z - BB.dz, -Math.PI / 2), festBot(kid('Cu Đậu', '#6fd0b8', '#5e3a1c'), BB.x0, BB.z + BB.dz, -Math.PI / 2)];
 function makeSack() { const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.27, 0.23, 0.5, 10), std(0xb89a62), 0, 0.26, 0, g); mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.05, 10), std(0x8a6f3f), 0, 0.51, 0, g); return g; }
-racers.forEach(r => { r.A.root.add(makeSack()); r.A.root.children[r.A.root.children.length - 1].scale.setScalar(1 / AV_SCALE); });
 const mySack = makeSack(); scene.add(mySack); mySack.visible = false;
 
 /* ---------- Điều khiển trò chơi ---------- */
+/* Kéo co (2–6 người), đấu vật (2 người) và nhảy bao bố (2–3 người): chỉ chơi với người thật trong phòng.
+   Ai bấm E thì làm chủ lượt chơi; chủ lượt tính dây kéo co và sới vật, còn đua bao bố thì mỗi máy tự bấm giờ của mình. */
 let game = null;
+const MP = { kc: { max: 6, name: 'kéo co', act: 'keoco' }, bao: { max: 3, name: 'nhảy bao bố', act: 'baobo' }, vat: { max: 2, name: 'đấu vật', act: 'dauvat' } };
+const busyUntil = { kc: 0, bao: 0, vat: 0 };   // đang có lượt chơi thì chưa mở lượt mới
+const inZone = (type, x, z) => type === 'kc' ? (x > -12.8 && x < -2.6 && Math.abs(z - KC.z) < 1.6) : type === 'vat' ? Math.hypot(x - VAT.x, z - VAT.z) < VAT.r + 0.4 : Math.hypot(x - BB.x0, z - BB.z) < 1.9;
+function zoneMates(type) {
+  const l = [];
+  remotes.forEach((r, id) => { if (r.seen && inZone(type, r.tx, r.tz)) l.push({ id, d: Math.hypot(r.tx - P.x, r.tz - P.z) }); });
+  return l.sort((a, b) => a.d - b.d).map(o => o.id);
+}
 const gBox = document.createElement('div'); gBox.id = 'gameBox';
 gBox.innerHTML = '<b></b><span></span><div class="gbar"><i class="gz"></i><i class="gp"></i></div><div class="gbtns"><button type="button" class="gGo">Nhấn E</button><button type="button" class="gQuit">Thoát (Esc)</button></div>';
 document.body.appendChild(gBox);
@@ -2186,100 +2189,170 @@ const gTitle = gBox.querySelector('b'), gMsg = gBox.querySelector('span'), gBar 
 gGo.addEventListener('click', () => { gGo.blur(); gamePress(); });
 gBox.querySelector('.gQuit').addEventListener('click', () => endGame());
 window.addEventListener('keydown', e => { if (game && !typing() && ['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) endGame(); });
-function startGame(type) {
+const gSend = m => { if (net.joined) broadcast(m); };
+function inviteGame(type) {
+  if (game || sit.active) return;
+  const mates = zoneMates(type);
+  if (!mates.length) { toast('Cần ít nhất 2 người để chơi ' + MP[type].name); return; }
+  const players = [net.myId, ...mates.slice(0, MP[type].max - 1)].sort();
+  const gid = Date.now().toString(36) + '-' + net.slot;
+  gSend({ t: 'gs', g: type, gid, players });
+  busyUntil[type] = performance.now() + 40000;
+  startGame(type, { gid, players, leader: net.myId });
+}
+function startGame(type, mp) {
   if (game || sit.active) return;
   bowlS.eating = false;
-  game = { type, t: 0, cd: 3, lastN: 4, pos: 0, over: 0, cool: 0, air: 0, stun: 0, dist: 0, rivals: racers.map(() => ({ d: 0, air: 0, wait: rand(0, 0.25), y: 0 })), cam: { tyaw: cam.tyaw, tpitch: cam.tpitch, tdist: cam.tdist }, back: { x: P.x, z: P.z, h: P.heading } };
+  game = Object.assign({ type, t: 0, cd: 3, lastN: 4, pos: 0, over: 0, cool: 0, air: 0, stun: 0, dist: 0, count: 0, sent: 0, sentAt: 0, heard: performance.now(), cam: { tyaw: cam.tyaw, tpitch: cam.tpitch, tdist: cam.tdist }, back: { x: P.x, z: P.z } }, mp || {});
+  if (mp) {
+    game.counts = {}; game.times = {}; game.gone = {}; game.seen = {};
+    game.players.forEach(id => {
+      game.counts[id] = 0; game.seen[id] = performance.now();
+      const r = remotes.get(id); if (!r) return;
+      r.game = type;
+      if (type === 'bao') { r.sack = makeSack(); scene.add(r.sack); }
+    });
+    if (modalOpen) closeCard();
+  }
   P.vx = P.vz = 0; P.jy = P.jv = 0;
   cam.tyaw = cam.yaw + angDiff(cam.yaw, 0); cam.tpitch = 0.72; cam.tdist = 11;
   const zz = type === 'vat';
   gBox.classList.add('show'); gBar.style.display = type === 'bao' ? 'none' : 'block';
   gZone.style.left = zz ? '38%' : '50%'; gZone.style.width = zz ? '24%' : '2px';
   gTitle.textContent = type === 'kc' ? 'Kéo co' : type === 'vat' ? 'Đấu vật' : 'Nhảy bao bố';
+  if (type !== 'bao') gTitle.textContent += kcSlot(net.myId).team === 0 ? ' · bạn ở bên trái' : ' · bạn ở bên phải';
   placeGame(); sfx('wood');
 }
-function endGame(msg) {
+function endGame(msg, silent) {
   if (!game) return;
   const g = game; game = null; gBox.classList.remove('show'); mySack.visible = false;
   cam.tyaw = g.cam.tyaw; cam.tpitch = g.cam.tpitch; cam.tdist = g.cam.tdist;
-  if (g.type === 'bao') { P.x = BB.x0; P.z = BB.z; }
+  if (g.players) {
+    if (!silent && !g.over) gSend({ t: g.leader === net.myId && g.type !== 'bao' ? 'ga' : 'gq', gid: g.gid, g: g.type });
+    if (g.type === 'bao' || !g.over) busyUntil[g.type] = 0;
+    g.players.forEach(id => { const r = remotes.get(id); if (!r) return; r.game = null; if (r.sack) { scene.remove(r.sack); r.sack.traverse(o => { if (o.geometry) o.geometry.dispose(); }); r.sack = null; } });
+    P.x = g.back.x; P.z = g.back.z;
+  }
   P.jy = P.jv = 0;
-  [...kcMates, ...kcFoes, vatFoe, ...racers].forEach(b => { b.x = b.x0; b.z = b.z0; b.A.root.position.set(b.x0, 0, b.z0); b.A.root.rotation.y = b.h0; });
   rope.position.x = KC.x;
   if (msg) toast(msg);
+}
+/** Vị trí trên dây: xen kẽ 2 đội theo thứ tự trong danh sách */
+function kcSlot(id) { const i = game.players.indexOf(id); return { team: i % 2, k: Math.floor(i / 2) }; }
+function onGameMsg(id, d) {
+  const now = performance.now();
+  if (d.t === 'gs') {
+    if (!MP[d.g] || !Array.isArray(d.players) || d.players.length < 2 || d.players.length > MP[d.g].max || typeof d.gid !== 'string') return;
+    busyUntil[d.g] = now + 40000;
+    if (!d.players.includes(net.myId) || panelOpen) return;
+    // hai người bấm cùng lúc: giữ lượt có mã nhỏ hơn
+    if (game && game.players && game.cd > 0 && d.gid < game.gid) endGame(null, true);
+    startGame(d.g, { gid: d.gid, players: d.players.map(String), leader: id });
+    return;
+  }
+  if ((d.t === 'ge' || d.t === 'ga') && MP[d.g]) busyUntil[d.g] = 0;
+  const g = game; if (!g || !g.players || d.gid !== g.gid || !g.players.includes(id)) return;
+  g.seen[id] = now; if (id === g.leader) g.heard = now;
+  if (d.t === 'gc' && Number.isFinite(d.n)) g.counts[id] = clamp(d.n, -500, 500);
+  else if (d.t === 'gk' && id === g.leader && Number.isFinite(d.pos)) g.pos = clamp(d.pos, -1.2, 1.2);
+  else if (d.t === 'ge' && id === g.leader && !g.over) kcResult(d.win);
+  else if (d.t === 'ga' && id === g.leader) endGame('Người mở lượt đã thoát, lượt chơi dừng lại', true);
+  else if (d.t === 'gf' && Number.isFinite(d.time)) g.times[id] = d.time;
+  else if (d.t === 'gq') playerGone(id);
+}
+function playerGone(id) {
+  const g = game; if (!g || !g.players || !g.players.includes(id) || g.gone[id]) return;
+  g.gone[id] = true;
+  if (g.over) return;
+  if (g.type !== 'bao') {
+    if (id === g.leader) endGame('Người mở lượt đã thoát, lượt chơi dừng lại', true);
+    else if (g.leader === net.myId && [0, 1].some(tm => !g.players.some(p => !g.gone[p] && kcSlot(p).team === tm))) { gSend({ t: 'ge', gid: g.gid, g: g.type, win: 'bo' }); kcResult('bo'); }
+  } else if (g.players.every(p => p === net.myId || g.gone[p]) && !g.times[net.myId]) endGame('Bạn chơi cùng đã thoát', true);
+}
+function kcResult(win) {
+  const g = game, mine = kcSlot(net.myId).team === 0 ? 'A' : 'B', act = MP[g.type].act, kc = g.type === 'kc';
+  busyUntil[g.type] = 0;
+  if (win === 'bo') { finishGame(false, 'Đối thủ đã rời cuộc, lượt chơi dừng lại', act); return; }
+  if (win === 'hoa') { finishGame(false, kc ? 'Hai đội hoà nhau!' : 'Hai đô vật hoà nhau!', act); return; }
+  const ok = win === mine;
+  finishGame(ok, kc ? (ok ? 'Đội bạn thắng kéo co!' : 'Đội bên kia thắng rồi, thử lại nhé') : (ok ? 'Bạn thắng keo vật này!' : 'Bạn bị đẩy khỏi sới, thử lại nhé'), act);
 }
 function gamePress() {
   const g = game; if (!g) return;
   if (g.over) return;
   if (g.cd > 0) return;
-  if (g.type === 'kc') { g.pos += 0.05; if (Math.random() < 0.25) sfx('wood'); }
+  if (g.type === 'kc') { g.count++; if (Math.random() < 0.25) sfx('wood'); }
   else if (g.type === 'vat') {
     if (g.cool > 0) return; g.cool = 0.35;
     const u = needle(g.t);
-    if (u > 0.38 && u < 0.62) { g.pos += 0.24; sfx('pop'); gMsg.textContent = 'Đòn đẹp!'; } else { g.pos -= 0.14; sfx('wood'); gMsg.textContent = 'Hụt đòn, đối thủ lấn tới!'; }
+    if (u > 0.38 && u < 0.62) { g.count += 0.24; sfx('pop'); gMsg.textContent = 'Đòn đẹp!'; } else { g.count -= 0.14; sfx('wood'); gMsg.textContent = 'Hụt đòn!'; }
   } else {
-    if (g.stun > 0) return;
+    if (g.stun > 0 || g.times[net.myId]) return;
     if (g.air > 0) { g.stun = 1.1; g.air = 0; P.jy = P.jv = 0; sfx('splash'); gMsg.textContent = 'Vấp ngã! Đợi chạm đất rồi mới nhảy tiếp'; }
     else { g.air = 0.4; P.jv = 2.8; sfx('jump'); gMsg.textContent = 'Nhảy!'; }
   }
 }
 const needle = t => { const u = (t * 0.85) % 1; return u < 0.5 ? u * 2 : 2 - u * 2; };
 function pose(A, lean, arm) { A.armL.rotation.x = A.armR.rotation.x = arm; A.armL.rotation.z = 0.25; A.armR.rotation.z = -0.25; if (A.upper) A.upper.rotation.x = lean; }
+/** Dáng của người chơi khác đang cùng chơi (gọi từ updateRemotes) */
+function remoteGamePose(r, t) {
+  if (r.game === 'kc') pose(r.A, -0.3 + Math.sin(t * 11) * 0.07, -1.3);
+  else if (r.game === 'vat') pose(r.A, 0.22 + Math.sin(t * 7) * 0.05, -1.35);
+  else { pose(r.A, 0.05, -0.7); if (r.sack) r.sack.position.set(r.x, r.y, r.z); }
+}
 function placeGame() {
-  const g = game, t = nowT;
+  const g = game;
   if (g.type === 'kc') {
-    const off = -g.pos * 1.2; rope.position.x = KC.x + off;
-    P.x = -10.0 + off; P.z = KC.z; P.heading = Math.PI / 2;
-    const tug = g.cd > 0 || g.over ? 0 : Math.sin(t * 11) * 0.07;
-    kcMates.forEach(b => { b.x = b.x0 + off; b.A.root.position.set(b.x, 0, b.z); animAvatar(b.A, 0, 0, t); pose(b.A, -0.3 + tug, -1.3); });
-    kcFoes.forEach(b => { b.x = b.x0 + off; b.A.root.position.set(b.x, 0, b.z); animAvatar(b.A, 0, 0, t); pose(b.A, -0.3 - tug, -1.3); });
+    const off = -g.pos * 1.2, s = kcSlot(net.myId); rope.position.x = KC.x + off;
+    P.x = (s.team === 0 ? -10.0 - s.k * 0.9 : -5.2 + s.k * 0.9) + off; P.z = KC.z; P.heading = s.team === 0 ? Math.PI / 2 : -Math.PI / 2;
   } else if (g.type === 'vat') {
-    const c = VAT.x + g.pos * 1.2;
-    P.x = c - 0.36; P.z = VAT.z; P.heading = Math.PI / 2;
-    vatFoe.A.root.position.set(c + 0.36, 0, VAT.z); vatFoe.A.root.rotation.y = -Math.PI / 2; animAvatar(vatFoe.A, 0, 0, t);
-    pose(vatFoe.A, 0.22 + Math.sin(t * 7) * 0.05, -1.35);
+    const c = VAT.x + g.pos * 1.1, left = kcSlot(net.myId).team === 0;
+    P.x = c + (left ? -0.36 : 0.36); P.z = VAT.z; P.heading = left ? Math.PI / 2 : -Math.PI / 2;
   } else {
-    P.x = BB.x0 - g.dist; P.z = BB.z; P.heading = -Math.PI / 2;
-    racers.forEach((b, i) => { const r = g.rivals[i]; b.A.root.position.set(BB.x0 - r.d, r.y, b.z0); animAvatar(b.A, 0, 0, t); });
+    P.x = BB.x0 - g.dist; P.z = BB.z + (g.players.indexOf(net.myId) - 1) * BB.dz; P.heading = -Math.PI / 2;
     mySack.visible = true;
   }
 }
 function updateGame(dt, t) {
-  kcMates.concat(kcFoes, [vatFoe], racers).forEach(b => { if (!game) animAvatar(b.A, 0, 0, t + b.x0); });
   const g = game; if (!g) return;
   if (panelOpen) { endGame(); return; }
-  const len = Math.abs(BB.x1 - BB.x0);
+  const len = Math.abs(BB.x1 - BB.x0), now = performance.now(), me_ = net.myId;
+  if (g.players && !g.over) g.players.forEach(id => { if (id !== me_ && !remotes.has(id)) playerGone(id); });
+  if (game !== g) return;
   if (g.over) { g.over -= dt; if (g.over <= 0) { endGame(); return; } }
   else if (g.cd > 0) {
     g.cd -= dt; const n = Math.ceil(g.cd);
     if (n !== g.lastN && n > 0) { g.lastN = n; sfx('pop'); }
     gMsg.textContent = 'Chuẩn bị… ' + Math.max(1, n);
-    if (g.cd <= 0) { sfx('found'); gMsg.textContent = g.type === 'kc' ? 'Kéo! Nhấn E thật nhanh' : g.type === 'vat' ? 'Nhấn E khi vạch vàng nằm trong vùng xanh' : 'Nhấn E để nhảy, chạm đất mới nhảy tiếp'; }
+    if (g.cd <= 0) { sfx('found'); g.heard = now; gMsg.textContent = g.type === 'kc' ? 'Kéo! Nhấn E thật nhanh' : g.type === 'vat' ? 'Nhấn E khi vạch vàng nằm trong vùng xanh' : 'Nhấn E để nhảy, chạm đất mới nhảy tiếp'; }
   } else {
     g.t += dt; g.cool -= dt;
-    if (g.type === 'kc') {
-      g.pos -= dt * (0.23 + 0.09 * Math.sin(g.t * 1.7));
-      const win = g.pos >= 1 || (g.t > 15 && g.pos > 0), lose = g.pos <= -1 || (g.t > 15 && g.pos <= 0);
-      if (win || lose) finishGame(win, win ? 'Đội bạn thắng kéo co!' : 'Đội bên kia thắng rồi, thử lại nhé', 'keoco');
-    } else if (g.type === 'vat') {
-      g.pos -= dt * 0.07;
-      if (g.pos >= 1 || g.pos <= -1) finishGame(g.pos > 0, g.pos > 0 ? 'Bạn đẩy đô vật ra khỏi sới. Thắng!' : 'Bạn bị đẩy khỏi sới, thử lại nhé', 'dauvat');
+    if (g.type !== 'bao') {
+      const kc = g.type === 'kc';
+      g.counts[me_] = g.count;
+      if (g.count !== g.sent && now - g.sentAt > 120) { g.sent = g.count; g.sentAt = now; gSend({ t: 'gc', gid: g.gid, n: g.count }); }
+      if (g.leader === me_) {
+        const avg = tm => { const l = g.players.filter(p => kcSlot(p).team === tm && !g.gone[p]); return l.reduce((s, p) => s + g.counts[p], 0) / Math.max(1, l.length); };
+        g.pos = clamp((avg(0) - avg(1)) * (kc ? 0.07 : 1), -1.2, 1.2);
+        if (now - (g.posAt || 0) > 120) { g.posAt = now; gSend({ t: 'gk', gid: g.gid, pos: g.pos }); }
+        if (Math.abs(g.pos) >= 1 || g.t > (kc ? 15 : 25)) { const win = g.pos > 0.001 ? 'A' : g.pos < -0.001 ? 'B' : 'hoa'; gSend({ t: 'ge', gid: g.gid, g: g.type, win }); kcResult(win); }
+      } else if (now - g.heard > 6000) endGame('Mất kết nối với người mở lượt chơi', true);
     } else {
       if (g.stun > 0) g.stun -= dt;
       if (g.air > 0) { const s = Math.min(dt, g.air); g.air -= s; g.dist += 0.72 * s / 0.4; if (g.air < 1e-4) g.air = 0; }
-      g.rivals.forEach(r => {
-        if (r.d >= len) { r.y = 0; return; }
-        if (r.air > 0) { const s = Math.min(dt, r.air); r.air -= s; r.d += 0.72 * s / 0.4; r.y = Math.sin(Math.max(0, r.air) / 0.4 * Math.PI) * 0.26; }
-        else { r.y = 0; r.wait -= dt; if (r.wait <= 0) { r.air = 0.4; r.wait = rand(0.1, 0.34) + (Math.random() < 0.07 ? 0.8 : 0); } }
-      });
-      if (g.dist >= len) { const rank = 1 + g.rivals.filter(r => r.d >= len).length; finishGame(rank === 1, rank === 1 ? 'Bạn về nhất cuộc đua bao bố!' : 'Bạn về thứ ' + rank + ' trong 3 người', 'baobo'); }
+      if (!g.times[me_] && g.dist >= len) { g.times[me_] = g.t; g.waitFrom = now; gSend({ t: 'gf', gid: g.gid, time: g.t }); gMsg.textContent = 'Về đích! Đang chờ các bạn…'; sfx('found'); }
+      const all = g.players.every(p => g.times[p] || g.gone[p]);
+      if ((g.times[me_] && (all || now - g.waitFrom > 8000)) || g.t > 40) {
+        const mine = g.times[me_], rank = 1 + g.players.filter(p => p !== me_ && g.times[p] && (!mine || g.times[p] < mine)).length;
+        finishGame(!!mine && rank === 1, !mine ? 'Hết giờ cuộc đua rồi' : rank === 1 ? 'Bạn về nhất cuộc đua bao bố!' : 'Bạn về thứ ' + rank + ' trong ' + g.players.length + ' người', 'baobo');
+      }
     }
   }
+  if (game !== g) return;
   placeGame();
-  const meA = me;
-  if (g.type === 'kc') pose(meA, -0.3 + (g.cd > 0 || g.over ? 0 : Math.sin(t * 11) * 0.07), -1.3);
-  else if (g.type === 'vat') pose(meA, 0.22, -1.35);
-  else { pose(meA, g.stun > 0 ? 0.9 : 0.05, -0.7); mySack.position.set(P.x, P.y + P.jy, P.z); }
+  if (g.type === 'kc') pose(me, -0.3 + (g.cd > 0 || g.over ? 0 : Math.sin(t * 11) * 0.07), -1.3);
+  else if (g.type === 'vat') pose(me, 0.22, -1.35);
+  else { pose(me, g.stun > 0 ? 0.9 : 0.05, -0.7); mySack.position.set(P.x, P.y + P.jy, P.z); }
   me.root.position.set(P.x, P.y + P.jy, P.z); me.root.rotation.y = P.heading;
   gPtr.style.left = (g.type === 'vat' ? needle(g.t) * 100 : clamp(50 - g.pos * 50, 0, 100)) + '%';
   gGo.style.visibility = g.over ? 'hidden' : 'visible';
@@ -2289,11 +2362,18 @@ function finishGame(win, msg, act) {
   if (win) { sfx('lixi'); say(me, 'Thắng rồi! Vui quá!', 3.5); } else sfx('clink');
   toast(msg);
 }
-const kcGlow = makeGlow(-10.0, 0.07, KC.z, 0.55, 0.75), vatGlow = makeGlow(VAT.x, 0.07, VAT.z, VAT.r, VAT.r + 0.2), bbGlow = makeGlow(BB.x0, 0.07, BB.z, 0.45, 0.65);
+const kcGlow = makeGlow(KC.x, 0.07, KC.z, 0.55, 0.75), vatGlow = makeGlow(VAT.x, 0.07, VAT.z, VAT.r, VAT.r + 0.2), bbGlow = makeGlow(BB.x0, 0.07, BB.z, 1.4, 1.6);
+const mpTarget = (id, type, glow) => ({
+  id, d: () => inZone(type, P.x, P.z) ? 0.6 : 99, r: 1, vr: 100, glow,
+  avail: () => !game && performance.now() > busyUntil[type] && zoneMates(type).length > 0,
+  lock: () => game ? null : performance.now() <= busyUntil[type] ? 'Đang có lượt chơi, đợi một chút nhé' : 'Cần thêm người chơi đứng ở đây (tối thiểu 2 người)',
+  sub: () => 'Bắt đầu ' + MP[type].name + ' (' + Math.min(MP[type].max, zoneMates(type).length + 1) + '/' + MP[type].max + ' người)',
+  use: () => inviteGame(type)
+});
 TARGETS.push(
-  { id: 'keoco', d: () => dist2(-10.0, KC.z), r: 1.3, vr: 6, glow: kcGlow, avail: () => !game, sub: 'Chơi kéo co', use: () => startGame('kc') },
-  { id: 'dauvat', d: () => dist2(VAT.x, VAT.z), r: VAT.r, vr: 6, glow: vatGlow, avail: () => !game, sub: 'Vào sới đấu vật', use: () => startGame('vat') },
-  { id: 'baobo', d: () => dist2(BB.x0, BB.z), r: 1.3, vr: 6, glow: bbGlow, avail: () => !game, sub: 'Thi nhảy bao bố', use: () => startGame('bao') }
+  mpTarget('keoco', 'kc', kcGlow),
+  mpTarget('dauvat', 'vat', vatGlow),
+  mpTarget('baobo', 'bao', bbGlow)
 );
 
 /* ================================================================
@@ -3744,6 +3824,7 @@ function updateRemoteCfg(id, c) {
 function removeRemote(id, quiet) {
   const r = remotes.get(id); if (!r) return;
   if (!quiet) toast(r.cfg.name + ' đã rời sân chùa');
+  if (r.sack) scene.remove(r.sack);
   voiceGone(id); disposeAvatar(r.A); remotes.delete(id); updateRoomTag(); tuneRemoteLoad();
 }
 function remoteState(id, a) {
@@ -3766,6 +3847,7 @@ function updateRemotes(dt, t) {
     animAvatar(r.A, r.phase, clamp(r.sp / 3.5, 0, 1), t);
     r.sk += ((r.tsit ? 1 : 0) - r.sk) * (1 - Math.exp(-dt * 5)); if (r.sk < 0.003) r.sk = 0;
     if (r.sk > 0) seatedPose(r.A, r.sk, r.lk, bowAt(t % 14));
+    if (r.game) remoteGamePose(r, t);
   });
 }
 
@@ -3831,6 +3913,7 @@ function onPeerData(id, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'hello') addRemote(id, d.cfg);
   else if (d.t === 'mic' && d.on === false) dropVoice(id);
+  else if (typeof d.t === 'string' && /^g[sckefaq]$/.test(d.t)) onGameMsg(id, d);
   else if (d.t === 's') remoteState(id, d.p);
   else if (d.t === 'cfg' && remotes.has(id)) updateRemoteCfg(id, d.cfg);
   else if (d.t === 'say' && typeof d.text === 'string') sayRemote(id, d.text.slice(0, 90));
