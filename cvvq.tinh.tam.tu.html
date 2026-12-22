@@ -2778,7 +2778,43 @@ function buildAvatar(cfg) {
   const smat = new THREE.SpriteMaterial({ map: tagTexture(cfg.name), transparent: true });
   const sp = new THREE.Sprite(smat); sp.scale.set(2.0, 0.375, 1); sp.position.y = tagY; sp.renderOrder = 30;
   root.add(sp); A.tag = sp;
+  bakeAvatar(A);
   return A;
+}
+/** Gộp các mảnh tĩnh cùng chất liệu trong từng khớp của nhân vật: hình giữ nguyên nhưng số lần vẽ giảm mạnh (đỡ lag khi đông người) */
+function bakeAvatar(A) {
+  const joints = [A.head, A.chest, A.armL, A.armR, A.legL, A.legR, ...A.shins];
+  const stop = new Set(joints), skip = new Set([...A.boots, ...A.feet]);   // giày/chân trần bật tắt riêng
+  const key = m => [m.type, m.color.getHex(), m.roughness, m.metalness, m.side, m.map ? m.map.uuid : '', m.transparent, m.polygonOffsetFactor].join('|');
+  const rel = new THREE.Matrix4();
+  joints.forEach(joint => {
+    joint.updateWorldMatrix(true, true);
+    const inv = joint.matrixWorld.clone().invert(), groups = new Map();
+    const walk = o => o.children.forEach(c => {
+      if (stop.has(c)) return;
+      if (c.isMesh && !skip.has(c)) { const k = key(c.material); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+      walk(c);
+    });
+    walk(joint);
+    groups.forEach(list => {
+      if (list.length < 2) return;
+      const pos = [], nor = [], uv = [];
+      list.forEach(m => {
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        g.applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld));
+        const n = g.attributes.position.count, p = g.attributes.position.array, q = g.attributes.normal && g.attributes.normal.array, t = g.attributes.uv && g.attributes.uv.array;
+        for (let i = 0; i < n * 3; i++) { pos.push(p[i]); nor.push(q ? q[i] : 0); }
+        for (let i = 0; i < n * 2; i++) uv.push(t ? t[i] : 0);
+        g.dispose();
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      const out = new THREE.Mesh(geo, list[0].material);
+      out.castShadow = list.some(m => m.castShadow); out.receiveShadow = list.some(m => m.receiveShadow);
+      list.forEach(m => { m.parent.remove(m); m.geometry.dispose(); if (m.material !== out.material) m.material.dispose(); });
+      joint.add(out);
+    });
+  });
 }
 function setBare(A, bare) {
   if (!A || !A.boots) return;
