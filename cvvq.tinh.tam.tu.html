@@ -3893,7 +3893,9 @@ function lockRooms() {
     document.body.classList.remove('ingame'); hud.classList.add('hidden');
   }
   codeIn.value = ''; codeIn.disabled = true; goBtn.disabled = true; goBtn.textContent = 'Phòng đã khoá';
-  setStatus('Sân chùa đã đóng cửa sau đêm giao thừa (00:30 ngày 6/2/2027). Mật khẩu cũ không còn dùng được.');
+  roomStatus.style.whiteSpace = 'pre-line';
+  const brand = (ROOM_LOCK ? ROOM_LOCK.key : themeKey) === 'caulong' ? 'Cầu lông FF 🏸🏸' : 'Thiên Hổ';
+  setStatus('Sân chùa đã đóng cửa sau đêm giao thừa. Hy vọng bạn đã có khoảng thời gian vui vẻ tại Tịnh Tâm Tự [ ' + brand + ' ].\nChúc bạn có một năm 2027 thật bình an, thành công và rực rỡ nhé!\n\nCreator: Vân Quỳnh');
 }
 setInterval(() => { if (!roomsLocked && roomsClosed()) lockRooms(); }, 1000);
 
