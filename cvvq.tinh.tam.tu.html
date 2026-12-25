@@ -141,6 +141,22 @@
   #interact { position:absolute; left:50%; bottom:112px; transform:translate(-50%,10px); opacity:0; transition:all .3s; padding:10px 18px 12px; border-radius:14px; background:rgba(58,38,22,.9); border:1px solid rgba(226,176,80,.6); color:#fbe9c2; font-size:14px; text-align:center; min-width:250px; }
   #interact.show { opacity:1; transform:translate(-50%,0); }
   #interact .key { display:inline-block; min-width:24px; padding:1px 7px; margin-right:9px; border:1px solid #e2b050; border-radius:6px; color:#e2b050; font-weight:600; }
+  #fair { display:none; position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:7; width:min(380px, 92vw); max-height:82vh; overflow:auto; box-sizing:border-box; padding:12px 14px; border-radius:16px; background:rgba(58,38,22,.95); border:1px solid rgba(226,176,80,.7); color:#fbe9c2; text-align:center; font-size:13px; }
+  #fair.show { display:block; }
+  #fair > b { display:block; font-size:16px; color:#ffd37a; margin-bottom:4px; }
+  #fair .fInfo, #fair small { display:block; margin:4px 0; } #fair small { opacity:.75; font-size:11px; }
+  #fair button { cursor:pointer; font-family:inherit; color:#fbe9c2; background:rgba(226,176,80,.16); border:1px solid rgba(226,176,80,.7); border-radius:10px; padding:5px 12px; }
+  #fair button:disabled { opacity:.45; cursor:default; }
+  .cuaRes { display:flex; gap:8px; justify-content:center; align-items:center; height:52px; } .cuaRes img { width:50px; height:50px; border-radius:8px; }
+  .cuaGrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:6px 0; }
+  #fair .cuaGrid button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:5px 2px; }
+  .cuaGrid img { width:46px; height:46px; border-radius:8px; } .cuaGrid em { font-style:normal; font-weight:700; color:#ffd37a; min-height:16px; }
+  #fair .cuaGrid button.on { background:rgba(179,23,29,.7); }
+  .ltCalled { min-height:18px; color:#ffd37a; font-weight:600; }
+  .ltCard { display:grid; grid-template-columns:repeat(5, 1fr); gap:5px; margin:8px 0; padding:8px; background:#fdf6e3; border-radius:10px; }
+  #fair .ltCard button { color:#3a2616; background:#fff; border:1px solid #b3171d; font-size:18px; font-weight:700; padding:8px 0; }
+  #fair .ltCard button.on { background:#b3171d; color:#fff; }
+  .ltBtns { display:flex; gap:8px; justify-content:center; } #fair .ltKinh { background:#b3171d; font-weight:800; padding:6px 22px; }
   #giftBtn { display:none; position:fixed; left:50%; bottom:290px; transform:translateX(-50%); z-index:6; cursor:pointer; font-family:inherit; font-size:14px; font-weight:600; color:#fff; background:#b3171d; border:2px solid #ffd37a; border-radius:999px; padding:10px 20px; white-space:nowrap; }
   #giftBtn.show { display:block; }
   #iBarWrap { height:5px; margin-top:9px; border-radius:3px; background:rgba(226,176,80,.2); overflow:hidden; opacity:0; transition:opacity .2s; }
@@ -984,7 +1000,7 @@ const AV_SCALE = 0.38;   // nhân vật thiết kế cao ≈ 4 đơn vị → th
 let cheekTex = null;
 let fishDone = false, fishRemindAt = 0;   // thả cá là việc riêng, làm lúc nào cũng được
 const quest = { step: 1 };   // 0 thả cá · 1 cởi giày · 2 thắp hương · 3 xuống điện · 4 tìm giày · 5 mang giày · 6 xong
-const acts = { banhchung: false, keoco: false, baobo: false, dauvat: false, lixi: false, calli: false, food: false, pray: false, bench: false, photo: false, wish: false };
+const acts = { baucua: false, loto: false, banhchung: false, keoco: false, baobo: false, dauvat: false, lixi: false, calli: false, food: false, pray: false, bench: false, photo: false, wish: false };
 const INC = { x: 0, z: -20.3, r: 1.7 };       // chỗ đứng trước bàn hương
 const RACK = { x: 1.7, z: -10.0 };            // chỗ để giày ở chân bậc thang
 const HOLD_TIME = 3.0;
@@ -2451,6 +2467,207 @@ TARGETS.push(
 );
 
 /* ================================================================
+   Hội chợ góc tây: bầu cua và lô tô (chỉ dùng xu chơi cho vui, không phải tiền thật)
+================================================================ */
+const BCUA = { x: -11.4, z: -7.6 }, LOTO = { x: -11.2, z: -12.6 };
+let festSkew = 0;                                   // chênh lệch so với giờ máy chủ, để mọi người cùng một ván
+const BC_NAMES = ['Bầu', 'Cua', 'Cá', 'Gà', 'Tôm', 'Nai'], BC_ICONS = ['', '🦀', '🐟', '🐓', '🦐', '🦌'];
+function symCanvas(i, size, bg) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); g.fillStyle = bg || '#fdf6e3'; g.fillRect(0, 0, size, size);
+  if (i === 0) {   // quả bầu tự vẽ
+    g.fillStyle = '#4f9a3c'; g.beginPath(); g.arc(size * 0.5, size * 0.66, size * 0.25, 0, 7); g.arc(size * 0.5, size * 0.37, size * 0.15, 0, 7); g.fill();
+    g.fillRect(size * 0.43, size * 0.4, size * 0.14, size * 0.16); g.fillStyle = '#7a5230'; g.fillRect(size * 0.47, size * 0.1, size * 0.06, size * 0.14);
+  } else { g.font = Math.round(size * 0.66) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#222'; g.fillText(BC_ICONS[i], size / 2, size * 0.55); }
+  g.strokeStyle = '#b3171d'; g.lineWidth = size * 0.05; g.strokeRect(0, 0, size, size);
+  return c;
+}
+const symTex = [0, 1, 2, 3, 4, 5].map(i => new THREE.CanvasTexture(symCanvas(i, 128)));
+const symMat = symTex.map(t => new THREE.MeshBasicMaterial({ map: t }));
+const symUrl = [0, 1, 2, 3, 4, 5].map(i => symCanvas(i, 96).toDataURL());
+const bcuaDice = []; let bcuaLid, lotoDrum, lotoBoard;
+{
+  // sòng bầu cua: chiếu, bàn cờ 6 ô, đĩa 3 hột xí ngầu và chén úp
+  const g = new THREE.Group(); g.position.set(BCUA.x, 0, BCUA.z); scene.add(g);
+  mesh(BG(3.0, 0.03, 2.8), std(0x8a1f17), 0, 0.02, 0, g);
+  symMat.forEach((m, i) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.74), m); p.rotation.x = -Math.PI / 2; p.position.set((i % 3 - 1) * 0.8, 0.045, 0.28 + Math.floor(i / 3) * 0.8); g.add(p); });
+  mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 24), std(0xf6f1e6), 0, 0.3, -0.62, g); mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.27, 10), M.wood, 0, 0.14, -0.62, g);
+  [[-0.2, -0.54], [0.2, -0.54], [0, -0.82]].forEach(([x, z]) => { const d = new THREE.Mesh(BG(0.22, 0.22, 0.22), [0, 1, 2, 3, 4, 5].map(i => symMat[i])); d.position.set(x, 0.44, z); g.add(d); bcuaDice.push(d); });
+  bcuaLid = mesh(new THREE.SphereGeometry(0.48, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), std(0x2f5d8a, { roughness: 0.35 }), 0, 0.32, -0.62, g);
+  const s = textPlane('BẦU CUA TÔM CÁ', 2.3, 0.42, '#8a1f17', '#f0c860'); s.position.set(0, 1.55, -1.45); g.add(s);
+  [-1.1, 1.1].forEach(x => mesh(BG(0.07, 1.75, 0.07), M.wood, x, 0.87, -1.5, g));
+  addBox(BCUA.x, BCUA.z - 0.62, 1.0, 1.0); ao(BCUA.x, BCUA.z, 4, 3.6, 0.5);
+}
+{
+  // gian lô tô: bàn, lồng quay số, bảng số đang gọi, ghế đẩu
+  const g = new THREE.Group(); g.position.set(LOTO.x, 0, LOTO.z); scene.add(g);
+  mesh(BG(2.0, 0.08, 0.9), M.wood, 0, 0.62, -0.4, g);
+  [[-0.9, -0.75], [0.9, -0.75], [-0.9, -0.05], [0.9, -0.05]].forEach(([x, z]) => mesh(BG(0.1, 0.6, 0.1), M.wood, x, 0.3, z, g));
+  lotoDrum = new THREE.Group(); lotoDrum.position.set(-0.45, 1.0, -0.4); g.add(lotoDrum);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, b = mesh(BG(0.62, 0.035, 0.035), M.gold, 0, Math.sin(a) * 0.28, Math.cos(a) * 0.28, lotoDrum); b.rotation.x = -a; }
+  [-0.31, 0.31].forEach(x => { const r = mesh(new THREE.TorusGeometry(0.28, 0.025, 6, 18), M.gold, x, 0, 0, lotoDrum); r.rotation.y = Math.PI / 2; });
+  for (let i = 0; i < 9; i++) mesh(new THREE.SphereGeometry(0.07, 8, 6), std(i % 2 ? 0xd8302f : 0xf0c860), (i % 3 - 1) * 0.16, -0.16 + (i % 2) * 0.05, (Math.floor(i / 3) - 1) * 0.1, lotoDrum);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 192;
+  lotoBoard = { c, tex: new THREE.CanvasTexture(c), shown: '' };
+  const bd = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ map: lotoBoard.tex })); bd.position.set(0.5, 1.02, -0.4); g.add(bd);
+  [[-0.9, 0.55], [0, 0.75], [0.9, 0.55]].forEach(([x, z]) => mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.3, 10), std(0xb3171d), x, 0.15, z, g));
+  const s = textPlane('LÔ TÔ NGÀY TẾT', 2.3, 0.42, '#8a1f17', '#f0c860'); s.position.set(0, 1.75, -0.95); g.add(s);
+  [-1.1, 1.1].forEach(x => mesh(BG(0.07, 1.95, 0.07), M.wood, x, 0.97, -1.0, g));
+  addBox(LOTO.x, LOTO.z - 0.4, 2.0, 0.9); ao(LOTO.x, LOTO.z, 3.6, 3, 0.55);
+}
+function drawBoard(big, small) {
+  const key = big + '|' + small; if (lotoBoard.shown === key) return; lotoBoard.shown = key;
+  const g = lotoBoard.c.getContext('2d'); g.fillStyle = '#fdf6e3'; g.fillRect(0, 0, 256, 192); g.strokeStyle = '#b3171d'; g.lineWidth = 10; g.strokeRect(5, 5, 246, 182);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#b3171d'; g.font = '800 108px system-ui, sans-serif'; g.fillText(big, 128, 86);
+  g.fillStyle = '#3a2616'; g.font = '600 24px system-ui, sans-serif'; g.fillText(small, 128, 160); lotoBoard.tex.needsUpdate = true;
+}
+
+/* ---------- Bảng chơi ---------- */
+const fairEl = document.createElement('div'); fairEl.id = 'fair'; document.body.appendChild(fairEl);
+let fairUI = null;   // null · 'bc' · 'lt'
+const CUA = { money: 100, bets: [0, 0, 0, 0, 0, 0], round: 0, last: '' };
+const BC_ROUND = 20000, BC_BET = 14000;
+function hashInt(n) { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return (n ^ (n >>> 16)) >>> 0; }
+const bcuaRoll = round => [0, 1, 2].map(j => hashInt(hashInt(round * 3 + j + (themeKey === 'caulong' ? 7919 : 0))) % 6);
+const bcuaClock = () => { const now = Date.now() + festSkew; return { round: Math.floor(now / BC_ROUND), ms: now % BC_ROUND }; };
+function fairOpen(kind) {
+  fairUI = kind; fairEl.classList.add('show');
+  if (kind === 'bc') {
+    fairEl.innerHTML = '<b>Bầu cua tôm cá</b><span class="fInfo"></span><div class="cuaRes"></div><div class="cuaGrid">' + BC_NAMES.map((n, i) => '<button type="button" data-i="' + i + '"><img alt="" src="' + symUrl[i] + '"><span>' + (i + 1) + ' · ' + n + '</span><em></em></button>').join('') + '</div><small>Bấm vào con vật để đặt 10 xu (xu chơi cho vui, không phải tiền thật)</small><button type="button" class="fQuit">Đóng (Esc)</button>';
+    fairEl.querySelectorAll('.cuaGrid button').forEach(b => b.addEventListener('click', () => { b.blur(); cuaBet(+b.dataset.i); }));
+  } else {
+    fairEl.innerHTML = '<b>Lô tô ngày Tết</b><span class="fInfo"></span><div class="ltCalled"></div><div class="ltCard"></div><small>Bấm vào số đã gọi để dò. Đủ 5 số một hàng ngang thì bấm Kinh!</small><div class="ltBtns"><button type="button" class="ltKinh">KINH!</button><button type="button" class="ltNew">Ván mới</button><button type="button" class="fQuit">Đóng (Esc)</button></div>';
+    fairEl.querySelector('.ltKinh').addEventListener('click', e => { e.target.blur(); ltKinh(); });
+    fairEl.querySelector('.ltNew').addEventListener('click', e => { e.target.blur(); ltStart(); });
+    ltDrawCard();
+  }
+  fairEl.querySelector('.fQuit').addEventListener('click', () => fairClose());
+  sfx('wood'); fairTick();
+}
+function fairClose() { fairUI = null; fairEl.classList.remove('show'); fairEl.innerHTML = ''; }
+function cuaBet(i) {
+  const c = bcuaClock();
+  if (fairUI !== 'bc' || c.ms >= BC_BET) return;
+  cuaSettle(c);
+  if (CUA.money < 10) { toast('Bạn đã đặt hết xu, chờ mở chén nhé'); return; }
+  CUA.money -= 10; CUA.bets[i] += 10; CUA.round = c.round; sfx('pop'); fairTick();
+}
+function cuaSettle(c) {
+  const total = CUA.bets.reduce((a, b) => a + b, 0);
+  if (!total || !(c.round > CUA.round || c.ms >= BC_BET)) return;
+  const dice = bcuaRoll(CUA.round);
+  let back = 0; CUA.bets.forEach((b, i) => { const n = dice.filter(d => d === i).length; if (b && n) back += b * (1 + n); });
+  CUA.money += back; CUA.bets = [0, 0, 0, 0, 0, 0]; acts.baucua = true; setQuestUI();
+  const net_ = back - total;
+  CUA.last = net_ > 0 ? 'Bạn thắng ' + net_ + ' xu!' : net_ < 0 ? 'Ván này thua ' + (-net_) + ' xu' : 'Ván này huề';
+  sfx(net_ > 0 ? 'lixi' : 'clink'); toast(CUA.last);
+}
+
+/* ---------- Lô tô: ai mở ván thì cả phòng cùng một dãy số ---------- */
+let lt = null;   // { seed, t0, order, done, winner, card, marks, joined }
+const LT_WAIT = 6000, LT_STEP = 3200;
+function ltOrder(seed) { const a = Array.from({ length: 90 }, (_, i) => i + 1); let s = seed; for (let i = 89; i > 0; i--) { s = hashInt(s + i); const j = s % (i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+const ltCount = () => !lt ? 0 : lt.done ? lt.stop : clamp(Math.floor((performance.now() - lt.t0 - LT_WAIT) / LT_STEP) + 1, 0, 90);
+function ltMake(seed, age) { lt = { seed, t0: performance.now() - age, order: ltOrder(seed), done: false, stop: 0, winner: '', card: null, marks: new Set(), seen: -1 }; }
+function ltNewCard() {
+  const pool = Array.from({ length: 90 }, (_, i) => i + 1);
+  lt.card = [0, 1, 2].map(() => Array.from({ length: 5 }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]).sort((a, b) => a - b));
+  lt.marks.clear();
+}
+function ltStart() {
+  if (!lt || lt.done) { ltMake(1 + Math.floor(Math.random() * 1e9), 0); if (net.joined) broadcast({ t: 'lt', seed: lt.seed, age: 0 }); }
+  if (!lt.card) ltNewCard();
+  if (fairUI === 'lt') ltDrawCard(); else fairOpen('lt');
+}
+function ltDrawCard() {
+  if (!lt || !lt.card) return;
+  const box = fairEl.querySelector('.ltCard'); box.innerHTML = '';
+  lt.card.forEach(row => row.forEach(n => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.className = lt.marks.has(n) ? 'on' : '';
+    b.addEventListener('click', () => { b.blur(); if (lt.done) return; if (!lt.order.slice(0, ltCount()).includes(n)) { toast('Số ' + n + ' chưa được gọi'); return; } lt.marks.add(n); b.className = 'on'; sfx('pop'); fairTick(); });
+    box.appendChild(b);
+  }));
+}
+const ltCanKinh = () => !!(lt && lt.card && !lt.done && lt.card.some(row => row.every(n => lt.marks.has(n))));
+function ltEnd(winner) {
+  if (!lt || lt.done) return;
+  lt.stop = ltCount(); lt.done = true; lt.winner = winner;
+  if (lt.card) { acts.loto = true; setQuestUI(); }
+}
+function ltKinh() {
+  if (!ltCanKinh()) return;
+  if (net.joined) broadcast({ t: 'ltw', seed: lt.seed });
+  ltEnd('me'); sfx('lixi'); say(me, 'Kinh rồi! Kinh rồi!', 4.5); netSay('Kinh rồi! Kinh rồi!'); toast('Bạn KINH! Thắng ván lô tô'); fairTick();
+}
+function onLoto(id, d) {
+  if (!Number.isInteger(d.seed) || d.seed <= 0 || d.seed > 1e9) return;
+  if (d.t === 'lt') {
+    const age = Number(d.age); if (!(age >= 0 && age < LT_WAIT + 90 * LT_STEP)) return;
+    if (lt && !lt.done) {
+      if (lt.seed === d.seed) return;
+      const mine = performance.now() - lt.t0;
+      if (mine > age + 1500 || (Math.abs(mine - age) <= 1500 && lt.seed < d.seed)) return;   // giữ ván mở trước
+    }
+    ltMake(d.seed, age); if (fairUI === 'lt') { ltNewCard(); ltDrawCard(); }
+  } else if (lt && lt.seed === d.seed && !lt.done) {
+    const r = remotes.get(id), name = r ? r.cfg.name : 'Một người chơi';
+    ltEnd(name); if (lt.card) { sfx('clink'); toast(name + ' đã KINH! Ván lô tô kết thúc'); }
+  }
+}
+const ltGreet = id => { const c = net.conns.get(id); if (c && c.open && lt && !lt.done) { try { c.send({ t: 'lt', seed: lt.seed, age: performance.now() - lt.t0 }); } catch (e) { } } };
+
+function fairTick() {
+  if (!fairUI) return;
+  const info = fairEl.querySelector('.fInfo');
+  if (fairUI === 'bc') {
+    const c = bcuaClock(), open = c.ms < BC_BET;
+    if (!CUA.bets.some(b => b) && CUA.money < 10) { CUA.money = 100; CUA.last = 'Hết xu rồi, nhà cái lì xì lại 100 xu'; }
+    info.textContent = 'Bạn có ' + CUA.money + ' xu · ' + (open ? 'Đặt cửa, còn ' + Math.ceil((BC_BET - c.ms) / 1000) + ' giây' : 'Mở chén!') + (CUA.last ? ' · ' + CUA.last : '');
+    const res = fairEl.querySelector('.cuaRes'), key = open ? '' : String(c.round);
+    if (res.dataset.k !== key) { res.dataset.k = key; res.innerHTML = open ? '<i>🥣 Đang lắc… đặt cửa đi nào</i>' : bcuaRoll(c.round).map(i => '<img alt="' + BC_NAMES[i] + '" src="' + symUrl[i] + '">').join(''); }
+    if (!res.innerHTML) res.innerHTML = '<i>🥣 Đang lắc… đặt cửa đi nào</i>';
+    fairEl.querySelectorAll('.cuaGrid button').forEach((b, i) => { const t = CUA.bets[i] ? CUA.bets[i] + ' xu' : ''; const em = b.querySelector('em'); if (em.textContent !== t) em.textContent = t; b.classList.toggle('on', !!CUA.bets[i]); b.disabled = !open; });
+  } else if (lt) {
+    const n = ltCount(), called = lt.order.slice(0, n);
+    info.textContent = lt.done ? (lt.winner === 'me' ? '🏆 Bạn đã KINH!' : lt.winner ? '🏆 ' + lt.winner + ' đã KINH!' : 'Hết số, ván này không ai kinh') : n ? 'Con số gì đây… ' + called[n - 1] + '  (đã gọi ' + n + '/90)' : 'Ván sắp bắt đầu, xem tờ dò của bạn nhé';
+    const t = called.slice(-10).reverse().join(' · '), el = fairEl.querySelector('.ltCalled'); if (el.textContent !== t) el.textContent = t;
+    fairEl.querySelector('.ltKinh').disabled = !ltCanKinh();
+    fairEl.querySelector('.ltNew').style.display = lt.done ? '' : 'none';
+  }
+}
+let fairT = 0;
+function updateFair(dt, t) {
+  const c = bcuaClock(), open = c.ms < BC_BET;
+  // chén úp khi đang đặt cửa (lắc nhẹ), nhấc lên khi mở
+  bcuaLid.position.y += ((open ? 0.32 : 1.15) - bcuaLid.position.y) * Math.min(1, dt * 6);
+  bcuaLid.position.x = open && c.ms < 3000 ? Math.sin(t * 28) * 0.06 : 0;
+  if (!open) { const d = bcuaRoll(c.round); bcuaDice.forEach((m, j) => { if (m.userData.v !== d[j]) { m.userData.v = d[j]; m.material = symMat[d[j]]; } }); }
+  cuaSettle(c);
+  const n = ltCount();
+  if (lt && !lt.done) {
+    lotoDrum.rotation.x += dt * 3;
+    if (n !== lt.seen) { lt.seen = n; if (n && fairUI === 'lt') sfx('tick'); }
+    if (n >= 90 && performance.now() - lt.t0 > LT_WAIT + 90 * LT_STEP + 15000) ltEnd('');
+  }
+  drawBoard(lt && n ? String(lt.order[n - 1]) : '?', lt ? (lt.done ? 'Hết ván' : n ? 'đã gọi ' + n + '/90' : 'chuẩn bị') : 'bấm E để mở ván');
+  if (fairUI) {
+    const p = fairUI === 'bc' ? BCUA : LOTO;
+    if (dist2(p.x, p.z) > 4 || panelOpen || modalOpen || game || sit.active) fairClose();
+    else if (t - fairT > 0.2 || t < fairT) { fairT = t; fairTick(); }
+  }
+}
+window.addEventListener('keydown', e => {
+  if (!fairUI || typing()) return;
+  if (e.code === 'Escape') fairClose();
+  else if (fairUI === 'bc' && !e.repeat && /^Digit[1-6]$/.test(e.code)) cuaBet(+e.code.slice(5) - 1);
+});
+const bcuaGlow = makeGlow(BCUA.x, 0.07, BCUA.z, 1.75, 1.95), lotoGlow = makeGlow(LOTO.x, 0.07, LOTO.z + 0.3, 1.5, 1.7);
+TARGETS.push(
+  { id: 'baucua', d: () => dist2(BCUA.x, BCUA.z + 0.4), r: 1.9, vr: 5, glow: bcuaGlow, avail: () => !fairUI, sub: 'Chơi bầu cua tôm cá', use: () => fairOpen('bc') },
+  { id: 'loto', d: () => dist2(LOTO.x, LOTO.z + 0.5), r: 1.9, vr: 5, glow: lotoGlow, avail: () => !fairUI, sub: () => lt && !lt.done ? 'Vào ván lô tô đang gọi số' : 'Mở ván lô tô', use: ltStart }
+);
+
+/* ================================================================
    Mic: nói chuyện trực tiếp, tiếng nhỏ dần theo khoảng cách
 ================================================================ */
 const mic = { on: false, busy: false, stream: null, out: new Map(), in: new Map() };
@@ -2539,7 +2756,7 @@ function interactPress() {
   else if (o._lk) toast(o._lk);
 }
 function updateInteract(dt, t) {
-  nowT = t;
+  nowT = t; updateFair(dt, t);
   updateBC(dt, t); updateGame(dt, t); updateVoice(); updateBell(dt); updateLion(dt); updateXam(dt); updateFish(t); updateIncense(t); updateLost(t); updateWriting(dt); updateNPCs(dt, t);
   updateBenchBots(dt, t); updateSocial(dt, t); updateBubbles(t); updateShoeHint(t); updateIncSign(t);
   const on = !panelOpen && !modalOpen && !game;
@@ -2613,7 +2830,7 @@ const QUESTS = [
   { t: () => 'Lên chính điện thắp hương', s: () => 'Giữ phím E 3 giây trước bàn hương (chưa xong thì chưa rời chính điện)', done: () => quest.step >= 3, active: () => quest.step === 2 },
   { t: () => quest.step >= 3 ? 'Tìm chiếc giày còn lại' : '???', s: () => quest.step < 3 ? 'Hãy hoàn thành các việc trước' : quest.step === 3 ? 'Rời chính điện, quay lại chân bậc thang lấy giày' : quest.step === 4 ? ('Gợi ý: ' + shoeClue() + '. Theo mũi tên trên màn hình') : 'Mang giày về chân bậc thang, nhấn E', done: () => quest.step >= 6, active: () => quest.step >= 3 && quest.step < 6 }
 ];
-const ACT_DEFS = [['lixi', 'Nhận lì xì từ sư thầy'], ['calli', 'Xin chữ thư pháp của ông đồ'], ['food', 'Ăn hết bát cơm chay miễn phí'], ['pray', 'Ngồi lạy Phật trên thảm'], ['bench', 'Ngồi nghỉ trên ghế đá'], ['photo', 'Chụp ảnh cùng một người bạn'], ['wish', 'Chúc Tết một người'], ['banhchung', 'Gói, luộc và ăn bánh chưng'], ['keoco', 'Kéo co ở đình làng'], ['baobo', 'Nhảy bao bố'], ['dauvat', 'Đấu vật']];
+const ACT_DEFS = [['lixi', 'Nhận lì xì từ sư thầy'], ['calli', 'Xin chữ thư pháp của ông đồ'], ['food', 'Ăn hết bát cơm chay miễn phí'], ['pray', 'Ngồi lạy Phật trên thảm'], ['bench', 'Ngồi nghỉ trên ghế đá'], ['photo', 'Chụp ảnh cùng một người bạn'], ['wish', 'Chúc Tết một người'], ['banhchung', 'Gói, luộc và ăn bánh chưng'], ['keoco', 'Kéo co ở đình làng'], ['baobo', 'Nhảy bao bố'], ['dauvat', 'Đấu vật'], ['baucua', 'Chơi bầu cua'], ['loto', 'Chơi lô tô']];
 const qList = document.getElementById('qList'), aList = document.getElementById('aList');
 QUESTS.forEach(() => { const li = document.createElement('li'); li.innerHTML = '<span class="dot"></span><div><b></b><small></small></div>'; qList.appendChild(li); });
 ACT_DEFS.forEach(() => { const li = document.createElement('li'); li.innerHTML = '<span class="dot"></span><div><b></b></div>'; aList.appendChild(li); });
@@ -3991,10 +4208,11 @@ function attachConn(conn, dialer, gen) {
 }
 function onPeerData(id, d) {
   if (!d || typeof d !== 'object') return;
-  if (d.t === 'hello') addRemote(id, d.cfg);
+  if (d.t === 'hello') { addRemote(id, d.cfg); ltGreet(id); }
   else if (d.t === 'mic' && d.on === false) dropVoice(id);
   else if (typeof d.t === 'string' && /^g[sckefaq]$/.test(d.t)) onGameMsg(id, d);
   else if (d.t === 's') remoteState(id, d.p);
+  else if (d.t === 'lt' || d.t === 'ltw') onLoto(id, d);
   else if (d.t === 'bg' || d.t === 'bga') onGift(id, d);
   else if (d.t === 'cfg' && remotes.has(id)) updateRemoteCfg(id, d.cfg);
   else if (d.t === 'say' && typeof d.text === 'string') sayRemote(id, d.text.slice(0, 90));
@@ -4044,13 +4262,13 @@ $('openPanel').addEventListener('click', () => { if (!panelOpen) openPanel(); })
 /* ---------- Khoá cả 2 phòng sau giao thừa 30 phút (00:30 ngày 6/2/2027 giờ Hà Nội) ---------- */
 const LOCK_AT = NEWYEAR_UTC + 30 * 60000;
 let clockSkew = 0, roomsLocked = false;   // lấy giờ máy chủ để chỉnh đồng hồ máy tính cũng không né được
-if (location.protocol.startsWith('http')) fetch(location.pathname + '?t=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(r => { const d = Date.parse(r.headers.get('date')); if (d) clockSkew = d - Date.now(); }).catch(() => { });
+if (location.protocol.startsWith('http')) fetch(location.pathname + '?t=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(r => { const d = Date.parse(r.headers.get('date')); if (d) festSkew = clockSkew = d - Date.now(); }).catch(() => { });
 function roomsClosed() { return Date.now() + clockSkew >= LOCK_AT; }
 function lockRooms() {
   if (!roomsLocked) {
     roomsLocked = true;
     if (mic.on) toggleMic();
-    endGame(); if (fw.on) stopFireworks(); endFwMusic(); document.getElementById('countdown').className = '';
+    fairClose(); endGame(); if (fw.on) stopFireworks(); endFwMusic(); document.getElementById('countdown').className = '';
     if (modalOpen) closeCard(); if (sit.active) standUp(); chatClose();
     leaveNet();
     if (!panelOpen) openPanel();
