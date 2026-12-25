@@ -156,6 +156,8 @@
   .ltCard { display:grid; grid-template-columns:repeat(5, 1fr); gap:5px; margin:8px 0; padding:8px; background:#fdf6e3; border-radius:10px; }
   #fair .ltCard button { color:#3a2616; background:#fff; border:1px solid #b3171d; font-size:18px; font-weight:700; padding:8px 0; }
   #fair .ltCard button.on { background:#b3171d; color:#fff; }
+  .conBar { position:relative; height:16px; margin:8px 0; border-radius:8px; background:rgba(226,176,80,.22); }
+  .conBar i { position:absolute; top:0; bottom:0; } .conBar .gz { left:39%; width:22%; background:#43a047; } .conBar .gp { width:4px; margin-left:-2px; background:#ffd23a; top:-3px; bottom:-3px; }
   .ltBtns { display:flex; gap:8px; justify-content:center; } #fair .ltKinh { background:#b3171d; font-weight:800; padding:6px 22px; }
   #giftBtn { display:none; position:fixed; left:50%; bottom:290px; transform:translateX(-50%); z-index:6; cursor:pointer; font-family:inherit; font-size:14px; font-weight:600; color:#fff; background:#b3171d; border:2px solid #ffd37a; border-radius:999px; padding:10px 20px; white-space:nowrap; }
   #giftBtn.show { display:block; }
@@ -1000,7 +1002,7 @@ const AV_SCALE = 0.38;   // nhân vật thiết kế cao ≈ 4 đơn vị → th
 let cheekTex = null;
 let fishDone = false, fishRemindAt = 0;   // thả cá là việc riêng, làm lúc nào cũng được
 const quest = { step: 1 };   // 0 thả cá · 1 cởi giày · 2 thắp hương · 3 xuống điện · 4 tìm giày · 5 mang giày · 6 xong
-const acts = { baucua: false, loto: false, banhchung: false, keoco: false, baobo: false, dauvat: false, lixi: false, calli: false, food: false, pray: false, bench: false, photo: false, wish: false };
+const acts = { nemcon: false, baucua: false, loto: false, banhchung: false, keoco: false, baobo: false, dauvat: false, lixi: false, calli: false, food: false, pray: false, bench: false, photo: false, wish: false };
 const INC = { x: 0, z: -20.3, r: 1.7 };       // chỗ đứng trước bàn hương
 const RACK = { x: 1.7, z: -10.0 };            // chỗ để giày ở chân bậc thang
 const HOLD_TIME = 3.0;
@@ -2544,7 +2546,7 @@ function fairOpen(kind) {
   fairEl.querySelector('.fQuit').addEventListener('click', () => fairClose());
   sfx('wood'); fairTick();
 }
-function fairClose() { fairUI = null; fairEl.classList.remove('show'); fairEl.innerHTML = ''; }
+function fairClose() { if (fairUI === 'con' && conS.cam) { cam.tyaw = conS.cam.tyaw; cam.tpitch = conS.cam.tpitch; cam.tdist = conS.cam.tdist; conS.cam = null; conS.fly = false; } fairUI = null; fairEl.classList.remove('show'); fairEl.innerHTML = ''; }
 function cuaBet(i) {
   const c = bcuaClock();
   if (fairUI !== 'bc' || c.ms >= BC_BET) return;
@@ -2627,6 +2629,8 @@ function fairTick() {
     if (res.dataset.k !== key) { res.dataset.k = key; res.innerHTML = open ? '<i>🥣 Đang lắc… đặt cửa đi nào</i>' : bcuaRoll(c.round).map(i => '<img alt="' + BC_NAMES[i] + '" src="' + symUrl[i] + '">').join(''); }
     if (!res.innerHTML) res.innerHTML = '<i>🥣 Đang lắc… đặt cửa đi nào</i>';
     fairEl.querySelectorAll('.cuaGrid button').forEach((b, i) => { const t = CUA.bets[i] ? CUA.bets[i] + ' xu' : ''; const em = b.querySelector('em'); if (em.textContent !== t) em.textContent = t; b.classList.toggle('on', !!CUA.bets[i]); b.disabled = !open; });
+  } else if (fairUI === 'con') {
+    info.textContent = !conS.left ? 'Xong! Bạn ném trúng ' + conS.score + '/5. Nhấn E để chơi lại' : 'Còn ' + conS.left + ' quả · trúng ' + conS.score + ' · ' + (conS.fly ? 'còn đang bay…' : conS.stage ? 'Bước 2: chọn hướng' : 'Bước 1: chọn lực');
   } else if (lt) {
     const n = ltCount(), called = lt.order.slice(0, n);
     info.textContent = lt.done ? (lt.winner === 'me' ? '🏆 Bạn đã KINH!' : lt.winner ? '🏆 ' + lt.winner + ' đã KINH!' : 'Hết số, ván này không ai kinh') : n ? 'Con số gì đây… ' + called[n - 1] + '  (đã gọi ' + n + '/90)' : 'Ván sắp bắt đầu, xem tờ dò của bạn nhé';
@@ -2651,7 +2655,7 @@ function updateFair(dt, t) {
   }
   drawBoard(lt && n ? String(lt.order[n - 1]) : '?', lt ? (lt.done ? 'Hết ván' : n ? 'đã gọi ' + n + '/90' : 'chuẩn bị') : 'bấm E để mở ván');
   if (fairUI) {
-    const p = fairUI === 'bc' ? BCUA : LOTO;
+    const p = fairUI === 'bc' ? BCUA : fairUI === 'con' ? CON : LOTO;
     if (dist2(p.x, p.z) > 4 || panelOpen || modalOpen || game || sit.active) fairClose();
     else if (t - fairT > 0.2 || t < fairT) { fairT = t; fairTick(); }
   }
@@ -2666,6 +2670,126 @@ TARGETS.push(
   { id: 'baucua', d: () => dist2(BCUA.x, BCUA.z + 0.4), r: 1.9, vr: 5, glow: bcuaGlow, avail: () => !fairUI, sub: 'Chơi bầu cua tôm cá', use: () => fairOpen('bc') },
   { id: 'loto', d: () => dist2(LOTO.x, LOTO.z + 0.5), r: 1.9, vr: 5, glow: lotoGlow, avail: () => !fairUI, sub: () => lt && !lt.done ? 'Vào ván lô tô đang gọi số' : 'Mở ván lô tô', use: ltStart }
 );
+
+/* ================================================================
+   Ném còn ở sân ngoài (góc đông): tung quả còn qua vòng trên cây nêu
+================================================================ */
+const CON = { x: 6.6, z: 25.8, px: 11.6, y: 3.2, r: 0.55, balls: [] };
+function makeCon() {
+  const g = new THREE.Group(); mesh(BG(0.2, 0.2, 0.2), std(0xd8302f), 0, 0, 0, g); mesh(BG(0.22, 0.07, 0.22), std(0xf0c860), 0, 0, 0, g);
+  [0x2f9e5a, 0xf0c860, 0x3a6ea5].forEach((c, i) => mesh(BG(0.035, 0.34, 0.012), std(c), (i - 1) * 0.06, -0.26, 0, g));
+  return g;
+}
+{
+  // cây nêu, vòng còn, vạch ném, rổ còn và cờ hội (ném theo hướng đông)
+  mesh(new THREE.CylinderGeometry(0.09, 0.14, CON.y - CON.r, 10), std(0x8a9a3a), CON.px, (CON.y - CON.r) / 2, CON.z);
+  for (let i = 1; i < 6; i++) mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 10), std(0x5f6e28), CON.px, i * 0.65, CON.z);
+  mesh(new THREE.TorusGeometry(CON.r, 0.07, 8, 26), std(0xd8302f, { emissive: 0x551008 }), CON.px, CON.y, CON.z).rotation.y = Math.PI / 2;
+  mesh(new THREE.TorusGeometry(CON.r + 0.11, 0.035, 6, 26), M.gold, CON.px, CON.y, CON.z).rotation.y = Math.PI / 2;
+  circles.push({ x: CON.px, z: CON.z, r: 0.35 }); ao(CON.px, CON.z, 2.2, 2.2, 0.7);
+  floorRect(CON.x + 0.5, CON.z, 0.12, 2.4, 0xb3171d);
+  mesh(new THREE.CylinderGeometry(0.36, 0.28, 0.3, 12), std(0xb08a4a), CON.x, 0.15, CON.z + 1.6);
+  [[-0.1, 0.05], [0.14, -0.08], [0, -0.02]].forEach(([x, z], i) => { const c = makeCon(); c.position.set(CON.x + x, 0.34 + i * 0.05, CON.z + 1.6 + z); c.rotation.y = i * 1.1; scene.add(c); });
+  addBox(CON.x, CON.z + 1.6, 0.7, 0.7);
+  [[-2.6, 0xd8302f], [2.6, 0xf0c860]].forEach(([dz, c]) => { mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.0, 8), M.wood, CON.px, 1.5, CON.z + dz); mesh(BG(0.03, 0.9, 0.7), std(c), CON.px, 2.5, CON.z + dz + 0.38); mesh(BG(0.035, 0.55, 0.4), std(0x2f9e5a), CON.px, 2.5, CON.z + dz + 0.38); circles.push({ x: CON.px, z: CON.z + dz, r: 0.2 }); });
+  const s = textPlane('NÉM CÒN', 1.6, 0.42, '#8a1f17', '#f0c860'); s.position.set(CON.x - 0.06, 1.5, CON.z - 1.9); s.rotation.y = -Math.PI / 2; scene.add(s);
+  mesh(BG(0.09, 1.35, 0.09), M.wood, CON.x, 0.67, CON.z - 1.9); addBox(CON.x, CON.z - 1.9, 0.14, 0.14);
+}
+/* quả còn bay theo đường cong, dùng chung cho mình và người khác */
+function throwCon(x, z, tx, ty, hit, mine) {
+  if (CON.balls.length > 24) return;
+  const m = makeCon(); scene.add(m); m.position.set(x, 1.3, z);
+  CON.balls.push({ m, t: 0, x, z, tx, ty, hit, mine });
+}
+const conS = { stage: 0, t: 0, power: 0, left: 5, score: 0, fly: false, cam: null, swing: 0 };
+const conNeedle = () => { const u = (conS.t * (conS.stage ? 0.95 : 0.7)) % 1; return u < 0.5 ? u * 2 : 2 - u * 2; };
+function conOpen() {
+  fairUI = 'con'; fairEl.classList.add('show');
+  Object.assign(conS, { stage: 0, t: 0, left: 5, score: 0, fly: false });
+  conS.cam = { tyaw: cam.tyaw, tpitch: cam.tpitch, tdist: cam.tdist };
+  cam.tyaw = cam.yaw + angDiff(cam.yaw, -Math.PI / 2); cam.tpitch = 0.1; cam.tdist = 7.5;
+  P.x = CON.x; P.z = CON.z; P.vx = P.vz = 0; P.heading = Math.PI / 2;
+  fairEl.innerHTML = '<b>Ném còn</b><span class="fInfo"></span><div class="conBar"><i class="gz"></i><i class="gp"></i></div><small>Nhấn E hai lần: chọn lực rồi chọn hướng, dừng vạch trong vùng xanh</small><div class="ltBtns"><button type="button" class="conGo">Ném (E)</button><button type="button" class="fQuit">Đóng (Esc)</button></div>';
+  fairEl.querySelector('.conGo').addEventListener('click', e => { e.target.blur(); conPress(); });
+  fairEl.querySelector('.fQuit').addEventListener('click', () => fairClose());
+  sfx('wood'); fairTick();
+}
+function conPress() {
+  if (fairUI !== 'con' || conS.fly) return;
+  if (!conS.left) { Object.assign(conS, { stage: 0, t: 0, left: 5, score: 0 }); fairTick(); return; }
+  if (dist2(CON.x, CON.z) > 1.2) { toast('Đứng sau vạch đỏ rồi mới ném nhé'); return; }
+  const u = conNeedle();
+  if (conS.stage === 0) { conS.power = u; conS.stage = 1; conS.t = 0; sfx('pop'); fairTick(); return; }
+  const ep = conS.power - 0.5, ed = u - 0.5, hit = Math.abs(ep) <= 0.12 && Math.abs(ed) <= 0.11;
+  const tx = CON.z + (hit ? ed : ed * 4 + (ed < 0 ? -0.4 : 0.4)), ty = hit ? CON.y + ep : CON.y + ep * 4 + (ep < 0 ? -0.5 : 0.5);
+  conS.left--; conS.stage = 0; conS.t = 0; conS.fly = true; conS.swing = 0.45; P.heading = Math.PI / 2;
+  throwCon(P.x, P.z, tx, ty, hit, true); sfx('jump');
+  if (net.joined) broadcast({ t: 'con', x: r2(P.x), z: r2(P.z), tx: r2(tx), ty: r2(ty), hit });
+}
+function conLanded(b) {
+  if (b.hit) sfx('found');
+  if (!b.mine) return;
+  conS.fly = false; if (b.hit) conS.score++;
+  toast(b.hit ? 'Trúng vòng rồi! 🎉' : 'Trượt mất, thử lại nhé');
+  if (!conS.left) {
+    acts.nemcon = true; setQuestUI();
+    const msg = 'Tôi ném còn trúng ' + conS.score + '/5!'; say(me, msg, 4.5); netSay(msg); if (conS.score) sfx('lixi');
+  }
+}
+function onCon(id, d) {
+  const v = [d.x, d.z, d.tx, d.ty].map(Number);
+  if (!v.every(Number.isFinite) || Math.hypot(v[0] - CON.x, v[1] - CON.z) > 2 || Math.abs(v[2] - CON.z) > 5 || v[3] < 0 || v[3] > 9) return;
+  const r = remotes.get(id); if (r) r.swing = 0.45;
+  throwCon(v[0], v[1], v[2], v[3], !!d.hit, false);
+}
+function updateCon(dt) {
+  conS.t += dt;
+  for (let i = CON.balls.length - 1; i >= 0; i--) {
+    const b = CON.balls[i]; b.t += dt;
+    const u = b.t / 1.1;   // 1 = tới vòng, sau đó rơi xuống đất
+    if (u <= 1) b.m.position.set(b.x + (CON.px - b.x) * u, 1.3 + (b.ty - 1.3) * u + Math.sin(u * Math.PI) * 1.1, b.z + (b.tx - b.z) * u);
+    else { const v = b.t - 1.1; if (!b.landed) { b.landed = true; conLanded(b); } b.m.position.set(CON.px + (b.hit ? v * 1.8 : -v * 0.6), Math.max(0.12, b.ty - v * v * 7), b.tx); }
+    b.m.rotation.x += dt * 7;
+    if (b.t > 2.6) { scene.remove(b.m); b.m.traverse(o => { if (o.geometry) o.geometry.dispose(); }); CON.balls.splice(i, 1); }
+  }
+  if (conS.swing > 0) { conS.swing -= dt; me.armR.rotation.x = -2.6 + conS.swing * 2; }
+  if (fairUI === 'con') { const p = fairEl.querySelector('.gp'); if (p) p.style.left = conNeedle() * 100 + '%'; }
+}
+const conGlow = makeGlow(CON.x, 0.07, CON.z, 0.7, 0.9);
+TARGETS.push({ id: 'nemcon', d: () => dist2(CON.x, CON.z), r: 1.6, vr: 5, glow: conGlow, avail: () => !fairUI, sub: 'Chơi ném còn (5 quả)', use: conOpen });
+
+/* ================================================================
+   Đồng bộ động tác: người khác thấy đúng như mình thấy
+   cờ: 1 đang nhảy · 2 đi chân trần · 4 bưng bát cơm · 8 đang ăn · 16 ôm bánh chưng
+================================================================ */
+const myFlags = () => (P.jy > 0 ? 1 : 0) | (shoesOn ? 0 : 2) | (bowlS.has ? 4 : 0) | (bowlS.eating ? 8 : 0) | (bcCarry.visible ? 16 : 0);
+function holdArms(A, x) { A.armL.rotation.x = A.armR.rotation.x = x; A.armL.rotation.z = 0.4; A.armR.rotation.z = -0.4; }
+function remoteProps(r) { if (r.bowl) scene.remove(r.bowl); if (r.cake) scene.remove(r.cake); r.bowl = r.cake = null; }
+function remoteExtraPose(r, dt) {
+  const fl = r.fl || 0, A = r.A, bare = !!(fl & 2);
+  if (r.bare !== bare) { r.bare = bare; setBare(A, bare); }
+  if (fl & 4 && r.sk < 0.05) holdArms(A, -1.05 - (fl & 8 ? 0.45 : 0));
+  if (fl & 1) { A.legL.rotation.x = A.legR.rotation.x = 0.5; A.armL.rotation.x = A.armR.rotation.x = 0; A.armL.rotation.z = -2.3; A.armR.rotation.z = 2.3; }
+  if (fl & 16) holdArms(A, -1.05);
+  if (r.swing > 0) { r.swing -= dt; A.armR.rotation.x = -2.6 + r.swing * 2; }
+}
+/* bát cơm và bánh chưng trên tay người khác (đặt sau khi đã tạo dáng xong) */
+function remoteHeld(r) {
+  const fl = r.fl || 0;
+  if (fl & 4) {
+    if (!r.bowl) { r.bowl = bowl.clone(); scene.add(r.bowl); }
+    r.bowl.visible = true; r.A.root.updateMatrixWorld(true);
+    const hl = r.A.armL.userData.hand, hr = r.A.armR.userData.hand;
+    if (hl && hr) { hl.getWorldPosition(_bw1); hr.getWorldPosition(_bw2); r.bowl.position.set((_bw1.x + _bw2.x) / 2, (_bw1.y + _bw2.y) / 2 + 0.05, (_bw1.z + _bw2.z) / 2); }
+    else r.bowl.position.set(r.x + Math.sin(r.h) * 0.34, r.y + 0.64, r.z + Math.cos(r.h) * 0.34);
+    const rice = r.ex, m = r.bowl.children[1], v = r.bowl.children[2];
+    m.scale.set(0.6 + 0.4 * rice, 0.55 * rice + 0.02, 0.6 + 0.4 * rice); m.visible = rice > 0.04; v.visible = rice > 0.5;
+  } else if (r.bowl) r.bowl.visible = false;
+  if (fl & 16) {
+    if (!r.cake) r.cake = makeCake(scene, 0, 0, 0, 0.9);
+    r.cake.visible = true; r.cake.position.set(r.x + Math.sin(r.h) * 0.36, r.y + 0.66, r.z + Math.cos(r.h) * 0.36); r.cake.rotation.y = r.h;
+  } else if (r.cake) r.cake.visible = false;
+}
 
 /* ================================================================
    Mic: nói chuyện trực tiếp, tiếng nhỏ dần theo khoảng cách
@@ -2751,12 +2875,13 @@ function interactPress() {
   if (modalOpen) { closeCard(); return; }
   if (fwFrameOn) { takeFwShot(); return; }
   if (game) { gamePress(); return; }
+  if (fairUI === 'con') { conPress(); return; }
   const o = promptObj; if (!o) return;
   if (o._av) { if (!o.hold) o.use(); }
   else if (o._lk) toast(o._lk);
 }
 function updateInteract(dt, t) {
-  nowT = t; updateFair(dt, t);
+  nowT = t; updateFair(dt, t); updateCon(dt);
   updateBC(dt, t); updateGame(dt, t); updateVoice(); updateBell(dt); updateLion(dt); updateXam(dt); updateFish(t); updateIncense(t); updateLost(t); updateWriting(dt); updateNPCs(dt, t);
   updateBenchBots(dt, t); updateSocial(dt, t); updateBubbles(t); updateShoeHint(t); updateIncSign(t);
   const on = !panelOpen && !modalOpen && !game;
@@ -2830,7 +2955,7 @@ const QUESTS = [
   { t: () => 'Lên chính điện thắp hương', s: () => 'Giữ phím E 3 giây trước bàn hương (chưa xong thì chưa rời chính điện)', done: () => quest.step >= 3, active: () => quest.step === 2 },
   { t: () => quest.step >= 3 ? 'Tìm chiếc giày còn lại' : '???', s: () => quest.step < 3 ? 'Hãy hoàn thành các việc trước' : quest.step === 3 ? 'Rời chính điện, quay lại chân bậc thang lấy giày' : quest.step === 4 ? ('Gợi ý: ' + shoeClue() + '. Theo mũi tên trên màn hình') : 'Mang giày về chân bậc thang, nhấn E', done: () => quest.step >= 6, active: () => quest.step >= 3 && quest.step < 6 }
 ];
-const ACT_DEFS = [['lixi', 'Nhận lì xì từ sư thầy'], ['calli', 'Xin chữ thư pháp của ông đồ'], ['food', 'Ăn hết bát cơm chay miễn phí'], ['pray', 'Ngồi lạy Phật trên thảm'], ['bench', 'Ngồi nghỉ trên ghế đá'], ['photo', 'Chụp ảnh cùng một người bạn'], ['wish', 'Chúc Tết một người'], ['banhchung', 'Gói, luộc và ăn bánh chưng'], ['keoco', 'Kéo co ở đình làng'], ['baobo', 'Nhảy bao bố'], ['dauvat', 'Đấu vật'], ['baucua', 'Chơi bầu cua'], ['loto', 'Chơi lô tô']];
+const ACT_DEFS = [['lixi', 'Nhận lì xì từ sư thầy'], ['calli', 'Xin chữ thư pháp của ông đồ'], ['food', 'Ăn hết bát cơm chay miễn phí'], ['pray', 'Ngồi lạy Phật trên thảm'], ['bench', 'Ngồi nghỉ trên ghế đá'], ['photo', 'Chụp ảnh cùng một người bạn'], ['wish', 'Chúc Tết một người'], ['banhchung', 'Gói, luộc và ăn bánh chưng'], ['keoco', 'Kéo co ở đình làng'], ['baobo', 'Nhảy bao bố'], ['dauvat', 'Đấu vật'], ['baucua', 'Chơi bầu cua'], ['loto', 'Chơi lô tô'], ['nemcon', 'Ném còn']];
 const qList = document.getElementById('qList'), aList = document.getElementById('aList');
 QUESTS.forEach(() => { const li = document.createElement('li'); li.innerHTML = '<span class="dot"></span><div><b></b><small></small></div>'; qList.appendChild(li); });
 ACT_DEFS.forEach(() => { const li = document.createElement('li'); li.innerHTML = '<span class="dot"></span><div><b></b></div>'; aList.appendChild(li); });
@@ -4094,7 +4219,7 @@ function togglePanel() { if (panelOpen) goBtn.click(); else openPanel(); }
 ================================================================ */
 const net = { role: 'solo', peer: null, conns: new Map(), myId: null, slot: -1, room: null, joined: false, gen: 0 };const remotes = new Map();
 const r2 = v => Math.round(v * 100) / 100;
-const mineState = () => [r2(P.x), r2(me.root.position.y), r2(P.z), r2(P.heading), (sit.active && sit.k > 0.3) ? sit.kind : 0, bc.stage === 'ready' ? bc.bites : 0];
+const mineState = () => [r2(P.x), r2(me.root.position.y), r2(P.z), r2(P.heading), (sit.active && sit.k > 0.3) ? sit.kind : 0, bc.stage === 'ready' ? bc.bites : 0, myFlags(), sit.active && sit.kind === 2 ? Math.round(sit.t * 10) / 10 : r2(bowlS.rice)];
 
 function tuneRemoteLoad() {   // phòng đông: nhân vật người khác không đổ bóng để nhẹ máy
   const sh = remotes.size < 6;
@@ -4116,20 +4241,20 @@ function addRemote(id, c) {
 function updateRemoteCfg(id, c) {
   const r = remotes.get(id); if (!r) return;
   c = sanitizeCfg(c); disposeAvatar(r.A);
-  r.A = buildAvatar(c); r.cfg = c; r.A.root.visible = r.seen; scene.add(r.A.root); r.shOn = undefined; tuneRemoteLoad();
+  r.A = buildAvatar(c); r.cfg = c; r.A.root.visible = r.seen; scene.add(r.A.root); r.shOn = undefined; r.bare = undefined; tuneRemoteLoad();
 }
 function removeRemote(id, quiet) {
   const r = remotes.get(id); if (!r) return;
   if (!quiet) toast(r.cfg.name + ' đã rời sân chùa');
   if (r.sack) scene.remove(r.sack);
-  voiceGone(id); disposeAvatar(r.A); remotes.delete(id); updateRoomTag(); tuneRemoteLoad();
+  remoteProps(r); voiceGone(id); disposeAvatar(r.A); remotes.delete(id); updateRoomTag(); tuneRemoteLoad();
 }
 function remoteState(id, a) {
   const r = remotes.get(id); if (!r || !Array.isArray(a) || a.length < 4) return;
   const [x, y, z, h] = a.map(Number);
   if (![x, y, z, h].every(Number.isFinite)) return;
   r.tx = clamp(x, -80, 80); r.ty = clamp(y, -1, 5); r.tz = clamp(z, -80, 80); r.th = h;
-  const sk = Number(a[4]); r.dish = clamp(Number(a[5]) || 0, 0, 4); r.tsit = (sk === 1 || sk === 2 || sk === 3) ? sk : 0; if (r.tsit) r.lk = r.tsit;
+  const sk = Number(a[4]); r.dish = clamp(Number(a[5]) || 0, 0, 4); r.fl = (Number(a[6]) || 0) & 31; r.ex = clamp(Number(a[7]) || 0, 0, 60); r.tsit = (sk === 1 || sk === 2 || sk === 3) ? sk : 0; if (r.tsit) r.lk = r.tsit;
   if (!r.seen) { r.x = r.tx; r.y = r.ty; r.z = r.tz; r.h = r.th; r.seen = true; r.A.root.visible = true; }
 }
 function updateRemotes(dt, t) {
@@ -4143,8 +4268,10 @@ function updateRemotes(dt, t) {
     r.A.root.position.set(r.x, r.y, r.z); r.A.root.rotation.y = r.h;
     animAvatar(r.A, r.phase, clamp(r.sp / 3.5, 0, 1), t);
     r.sk += ((r.tsit ? 1 : 0) - r.sk) * (1 - Math.exp(-dt * 5)); if (r.sk < 0.003) r.sk = 0;
-    if (r.sk > 0) seatedPose(r.A, r.sk, r.lk, bowAt(t % 14));
+    if (r.sk > 0) seatedPose(r.A, r.sk, r.lk, r.lk === 2 ? bowAt(r.ex) : 0);
+    remoteExtraPose(r, dt);
     if (r.game) remoteGamePose(r, t);
+    remoteHeld(r);
   });
 }
 
@@ -4213,6 +4340,7 @@ function onPeerData(id, d) {
   else if (typeof d.t === 'string' && /^g[sckefaq]$/.test(d.t)) onGameMsg(id, d);
   else if (d.t === 's') remoteState(id, d.p);
   else if (d.t === 'lt' || d.t === 'ltw') onLoto(id, d);
+  else if (d.t === 'con') onCon(id, d);
   else if (d.t === 'bg' || d.t === 'bga') onGift(id, d);
   else if (d.t === 'cfg' && remotes.has(id)) updateRemoteCfg(id, d.cfg);
   else if (d.t === 'say' && typeof d.text === 'string') sayRemote(id, d.text.slice(0, 90));
