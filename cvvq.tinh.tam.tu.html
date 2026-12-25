@@ -14,7 +14,7 @@
   canvas:active { cursor:grabbing; }
 
   #hud { position:fixed; inset:0; pointer-events:none; transition:opacity .6s; }
-  #hud.hidden { opacity:1; } #hud.hidden > :not(#chat):not(#fwShot) { opacity:0; pointer-events:none; }   /* H chỉ ẩn bảng hướng dẫn, chat vẫn dùng được */
+  #hud.hidden { opacity:1; } #hud.hidden > :not(#chat):not(#fwShot):not(#chatBtn):not(#micBtn) { opacity:0; pointer-events:none; }   /* H chỉ ẩn bảng hướng dẫn, chat vẫn dùng được */
   #fwShot { display:none; pointer-events:auto; position:absolute; right:24px; bottom:124px; z-index:5; align-items:center; gap:8px; padding:10px 18px; border:2px solid #7a1f1f; border-radius:14px; background:#fff3d0; color:#5a1010; font:700 14px/1.2 inherit; font-family:inherit; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.45); }
   #fwShot:hover { background:#ffe9a8; } body.fwOn #fwShot { display:flex; }
   #fwGuide { position:fixed; display:none; z-index:6; pointer-events:none; box-sizing:border-box; border:2px dashed rgba(255,227,160,.8); box-shadow:0 0 0 1px rgba(0,0,0,.35); }
@@ -63,7 +63,7 @@
   #cEmoji button:hover { background:rgba(255,211,122,.28); }
   #cIn { display:none; width:100%; box-sizing:border-box; padding:8px 12px; border-radius:0 0 12px 12px; border:1px solid rgba(226,176,80,.55); background:rgba(30,18,8,.95); color:#fff3d0; font:inherit; outline:none; }
   #chat.open #cIn { display:block; }
-  #nyBanner { position:fixed; left:50%; top:96px; transform:translateX(-50%); padding:12px 28px; border-radius:999px; background:rgba(120,20,20,.88); border:1px solid #ffd37a; color:#ffe9a8; font-size:18px; letter-spacing:.08em; z-index:8; opacity:0; pointer-events:none; transition:opacity .8s; text-align:center; }
+  #nyBanner { position:fixed; left:50%; top:96px; transform:translateX(-50%); padding:12px 28px; border-radius:999px; background:rgba(120,20,20,.88); border:1px solid #ffd37a; color:#ffe9a8; font-size:18px; letter-spacing:.08em; z-index:8; opacity:0; pointer-events:none; transition:opacity .8s; text-align:center; width:max-content; max-width:88vw; box-sizing:border-box; }
   #nyBanner.show { opacity:1; }
   #openPanel { display:none !important; }   /* không cho đổi nhân vật sau khi đã bước vào */
   #openPanel_old { pointer-events:auto; position:absolute; left:24px; top:76px; cursor:pointer; font:inherit; font-size:12px; letter-spacing:.1em; color:var(--paper); background:rgba(46,30,18,.5); border:1px solid rgba(246,236,216,.45); padding:7px 16px; border-radius:999px; transition:all .3s; }
@@ -141,6 +141,8 @@
   #interact { position:absolute; left:50%; bottom:112px; transform:translate(-50%,10px); opacity:0; transition:all .3s; padding:10px 18px 12px; border-radius:14px; background:rgba(58,38,22,.9); border:1px solid rgba(226,176,80,.6); color:#fbe9c2; font-size:14px; text-align:center; min-width:250px; }
   #interact.show { opacity:1; transform:translate(-50%,0); }
   #interact .key { display:inline-block; min-width:24px; padding:1px 7px; margin-right:9px; border:1px solid #e2b050; border-radius:6px; color:#e2b050; font-weight:600; }
+  #giftBtn { display:none; position:fixed; left:50%; bottom:290px; transform:translateX(-50%); z-index:6; cursor:pointer; font-family:inherit; font-size:14px; font-weight:600; color:#fff; background:#b3171d; border:2px solid #ffd37a; border-radius:999px; padding:10px 20px; white-space:nowrap; }
+  #giftBtn.show { display:block; }
   #iBarWrap { height:5px; margin-top:9px; border-radius:3px; background:rgba(226,176,80,.2); overflow:hidden; opacity:0; transition:opacity .2s; }
   #iBarWrap.show { opacity:1; }
   #iBar { display:block; height:100%; width:0; background:linear-gradient(90deg,#c9892a,#ffd37a); }
@@ -1539,7 +1541,11 @@ function seatedPose(A, k, kind, bow) {
   A.body.position.y = A.body.position.y * (1 - k) - 0.27 * k;
   const lg = kind === 1 ? -1.45 : 1.5;   // ghế: đùi duỗi ra trước (âm), thảm lạy: quỳ gối (dương)
   A.legL.rotation.x = A.legL.rotation.x * (1 - k) + lg * k; A.legR.rotation.x = A.legR.rotation.x * (1 - k) + lg * k;
-  if (kind === 2) {
+  if (kind === 3) {   // ngồi bệt trên chiếu, chân duỗi về phía mâm
+    A.body.position.y -= 0.02 * k;
+    A.legL.rotation.x = A.legR.rotation.x = -1.5 * k; A.legL.rotation.z = -0.22 * k; A.legR.rotation.z = 0.22 * k;
+    A.armL.rotation.x = A.armL.rotation.x * (1 - k) - 0.75 * k; A.armR.rotation.x = A.armR.rotation.x * (1 - k) - 0.75 * k;
+  } else if (kind === 2) {
     A.armL.rotation.x = A.armL.rotation.x * (1 - k) - 1.15 * k; A.armR.rotation.x = A.armR.rotation.x * (1 - k) - 1.15 * k;
     A.armL.rotation.z = A.armL.rotation.z * (1 - k) + 0.45 * k; A.armR.rotation.z = A.armR.rotation.z * (1 - k) - 0.45 * k;
     if (A.upper) A.upper.rotation.x = (bow || 0) * k;
@@ -2063,7 +2069,8 @@ TARGETS.push({ id: 'xam', d: () => dist2(XAM.sx, XAM.sz), r: 1.6, vr: 5, glow: x
    Nấu bánh chưng (gói → luộc → ăn) · Đình làng: kéo co, nhảy bao bố, đấu vật
 ================================================================ */
 const BC = { wrap: { x: 11.8, z: -6.6 }, pot: { x: 12.6, z: -9.8 }, eat: { x: 11.8, z: -13.0 }, COOK: 20 };
-const bc = { stage: 'none', t: 0, hiss: 0 };   // none · holding · cooking · done · ready
+const bc = { stage: 'none', t: 0, hiss: 0, bites: 4, gift: null };   // none · holding · cooking · done · ready
+const BC_SEATS = [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = (i + 0.5) * Math.PI / 4, x = BC.eat.x + Math.sin(a) * 1.35, z = BC.eat.z + Math.cos(a) * 1.35; return { x, z, hd: Math.atan2(BC.eat.x - x, BC.eat.z - z) }; });
 const bcCarry = new THREE.Group(); scene.add(bcCarry); bcCarry.visible = false;
 const dongM = std(0x2f6b2a), latM = std(0xd9c27a), nepM = std(0xf3efd2), dauM = std(0xe8c547);
 function makeCake(parent, x, y, z, s) {   // bánh chưng vuông buộc lạt
@@ -2074,7 +2081,7 @@ function makeCake(parent, x, y, z, s) {   // bánh chưng vuông buộc lạt
 }
 makeCake(bcCarry, 0, 0, 0, 0.9);
 const bcSteam = [], bcFlames = [];
-let bcPotCakes, bcPlate;
+let bcPotCakes;
 {
   // bàn gói bánh: lá dong, rá gạo nếp, bát đỗ xanh, lạt
   const g = new THREE.Group(); g.position.set(BC.wrap.x, 0, BC.wrap.z); scene.add(g);
@@ -2106,31 +2113,98 @@ let bcPotCakes, bcPlate;
   circles.push({ x: BC.pot.x, z: BC.pot.z, r: 0.8 }); ao(BC.pot.x, BC.pot.z, 2.8, 2.8, 0.75);
 }
 {
-  // chiếu ăn bánh + mâm
+  // chiếu ăn bánh + mâm + 8 ô ngồi xung quanh
   const g = new THREE.Group(); g.position.set(BC.eat.x, 0, BC.eat.z); scene.add(g);
-  mesh(BG(2.0, 0.03, 1.4), std(0xd9b86a), 0, 0.02, 0, g); mesh(BG(2.0, 0.032, 0.12), std(0xb3171d), 0, 0.022, -0.55, g); mesh(BG(2.0, 0.032, 0.12), std(0xb3171d), 0, 0.022, 0.55, g);
-  mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 20), std(0x9e2f22), 0, 0.22, 0, g); mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.2, 10), M.wood, 0, 0.11, 0, g);
-  bcPlate = new THREE.Group(); g.add(bcPlate); bcPlate.visible = false;
-  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => { mesh(BG(0.15, 0.1, 0.15), nepM, sx * 0.1, 0.3, sz * 0.1, bcPlate); mesh(BG(0.152, 0.03, 0.152), dauM, sx * 0.1, 0.3, sz * 0.1, bcPlate); mesh(BG(0.155, 0.015, 0.155), dongM, sx * 0.1, 0.358, sz * 0.1, bcPlate); });
-  addBox(BC.eat.x, BC.eat.z, 0.9, 0.9);
+  mesh(BG(3.5, 0.03, 3.5), std(0xd9b86a), 0, 0.02, 0, g); [-1.66, 1.66].forEach(z => mesh(BG(3.5, 0.032, 0.14), std(0xb3171d), 0, 0.022, z, g));
+  mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.06, 24), std(0x9e2f22), 0, 0.22, 0, g); mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.2, 10), M.wood, 0, 0.11, 0, g);
+  BC_SEATS.forEach((s, i) => { mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.07, 14), std(i % 2 ? 0xf0c860 : 0xb3171d), s.x - BC.eat.x, 0.06, s.z - BC.eat.z, g); });
+  addBox(BC.eat.x, BC.eat.z, 1.2, 1.2);
 }
 const bcG1 = makeGlow(BC.wrap.x - 0.2, 0.07, BC.wrap.z + 1.1, 0.55, 0.75), bcG2 = makeGlow(BC.pot.x, 0.07, BC.pot.z, 1.05, 1.25), bcG3 = makeGlow(BC.eat.x, 0.07, BC.eat.z, 1.15, 1.35);
 TARGETS.push(
-  { id: 'bcwrap', d: () => dist2(BC.wrap.x - 0.2, BC.wrap.z + 1.1), r: 1.5, vr: 5, glow: bcG1, hold: 3, avail: () => bc.stage === 'none', lock: () => 'Bạn đang có một mẻ bánh chưng dở dang', sub: 'Giữ E để gói bánh chưng (lá dong, nếp, đỗ, thịt)', use: () => { bc.stage = 'holding'; sfx('pop'); toast('Gói xong! Mang bánh đến nồi luộc'); } },
+  { id: 'bcwrap', d: () => dist2(BC.wrap.x - 0.2, BC.wrap.z + 1.1), r: 1.5, vr: 5, glow: bcG1, hold: 3, ring: true, avail: () => bc.stage === 'none', lock: () => 'Bạn đang có một mẻ bánh chưng dở dang', sub: 'Giữ E để gói bánh chưng (lá dong, nếp, đỗ, thịt)', use: () => { bc.stage = 'holding'; sfx('pop'); toast('Gói xong! Mang bánh đến nồi luộc'); } },
   { id: 'bcpot', d: () => dist2(BC.pot.x, BC.pot.z), r: 1.9, vr: 5, glow: bcG2, avail: () => bc.stage === 'holding' || bc.stage === 'done', lock: () => bc.stage === 'cooking' ? 'Bánh đang luộc, còn ' + Math.ceil(BC.COOK - bc.t) + ' giây' : bc.stage === 'none' ? 'Hãy gói bánh trước đã' : 'Mang bánh ra chiếu để ăn nhé', sub: () => bc.stage === 'done' ? 'Vớt bánh chưng' : 'Thả bánh vào nồi luộc', use: () => {
     if (bc.stage === 'holding') { bc.stage = 'cooking'; bc.t = 0; sfx('splash'); toast('Bánh đã vào nồi. Canh lửa ' + BC.COOK + ' giây nhé'); }
-    else { bc.stage = 'ready'; sfx('found'); toast('Bánh chín thơm phức! Mang ra chiếu để ăn'); } } },
-  { id: 'bceat', d: () => dist2(BC.eat.x, BC.eat.z), r: 1.6, vr: 5, glow: bcG3, hold: 4, avail: () => bc.stage === 'ready', sub: 'Giữ E để ăn bánh chưng', use: () => { bc.stage = 'none'; acts.banhchung = true; setQuestUI(); sfx('clink'); say(me, 'Bánh chưng xanh, ngon quá!', 4.5); toast('Bạn đã ăn bánh chưng. Chúc năm mới no đủ!'); } }
+    else { bc.stage = 'ready'; bc.bites = 4; sfx('found'); toast('Bánh chín thơm phức! Ra chiếu, bấm E để ngồi rồi giữ E để ăn'); } } },
+  { id: 'bcsit', d: () => { const s = freeBcSeat(); return s ? dist2(s.x, s.z) : 99; }, r: 1.0, vr: 99, glow: null, avail: () => !sit.active && sit.k < 0.05 && !bowlS.has, sub: 'Bấm E để ngồi xuống chiếu', use: sitOnMat },
+  { id: 'bceat', d: () => onMat() ? 0 : 99, r: 1, vr: 0, hold: 2.5, ring: true, avail: () => onMat() && bc.stage === 'ready' && !bc.gift, sub: () => 'Giữ E để ăn bánh chưng (còn ' + bc.bites + ' miếng)', use: eatBite }
 );
+const onMat = () => sit.active && sit.kind === 3 && sit.k > 0.8;
+function freeBcSeat() {
+  let best = null, bd = 1e9;
+  BC_SEATS.forEach(s => {
+    let used = false; remotes.forEach(r => { if (r.seen && r.tsit === 3 && Math.hypot(r.tx - s.x, r.tz - s.z) < 0.5) used = true; });
+    const d = dist2(s.x, s.z); if (!used && d < bd) { bd = d; best = s; }
+  });
+  return best;
+}
+function sitOnMat() {
+  const s = freeBcSeat(); if (!s) return;
+  sfx('sit'); sit.active = true; sit.t = 0; sit.kind = 3; sit.seat = -1; sit.mx = s.x; sit.mz = s.z; sit.hd = s.hd; sit.lift = 0;
+  toast(bc.stage === 'ready' ? 'Giữ E để ăn bánh chưng' : 'Bạn ngồi xuống chiếu (bấm phím di chuyển để đứng dậy)');
+}
+function eatBite() {
+  bc.bites--; sfx('chew');
+  if (bc.bites > 0) { toast('Ngon quá! Còn ' + bc.bites + ' miếng'); return; }
+  bc.stage = 'none'; bc.bites = 4; acts.banhchung = true; setQuestUI(); sfx('clink'); say(me, 'Bánh chưng xanh, ngon quá!', 4.5); netSay('Bánh chưng xanh, ngon quá!'); toast('Bạn đã ăn hết 4 miếng bánh. Chúc năm mới no đủ!');
+}
+/* Đĩa bánh cắt 4 miếng đặt trên mâm trước mặt người đang ngồi */
+function makeDish() {
+  const g = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 16), std(0xf6f1e6), 0, 0, 0, g);
+  g.userData.bits = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => { const b = new THREE.Group(); b.position.set(sx * 0.065, 0, sz * 0.065); g.add(b); mesh(BG(0.11, 0.07, 0.11), nepM, 0, 0.045, 0, b); mesh(BG(0.112, 0.022, 0.112), dauM, 0, 0.045, 0, b); mesh(BG(0.115, 0.014, 0.115), dongM, 0, 0.087, 0, b); return b; });
+  return g;
+}
+const dishes = new Map();
+function placeDish(key, x, z, n) {
+  let d = dishes.get(key);
+  if (n <= 0) { if (d) d.visible = false; return; }
+  if (!d) { d = makeDish(); scene.add(d); dishes.set(key, d); }
+  const dx = x - BC.eat.x, dz = z - BC.eat.z, l = Math.max(Math.hypot(dx, dz), 0.01);
+  d.visible = true; d.position.set(BC.eat.x + dx / l * 0.52, 0.265, BC.eat.z + dz / l * 0.52); d.rotation.y = Math.atan2(dx, dz);
+  d.userData.bits.forEach((b, i) => { b.visible = i < n; });
+}
+/* Tặng bánh chưng */
+const giftBtn = document.createElement('button'); giftBtn.id = 'giftBtn'; giftBtn.type = 'button'; document.body.appendChild(giftBtn);
+let giftTo = null;
+function giftBanh() {
+  if (!giftTo || bc.gift || bc.stage !== 'ready' || bc.bites !== 4) return;
+  const c = net.conns.get(giftTo); if (!c || !c.open) return;
+  bc.gift = { to: giftTo, until: performance.now() + 4000 };
+  try { c.send({ t: 'bg' }); } catch (e) { bc.gift = null; }
+}
+giftBtn.addEventListener('click', () => { giftBtn.blur(); giftBanh(); });
+window.addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && !typing() && !panelOpen && !modalOpen) giftBanh(); });
+function onGift(id, d) {
+  const r = remotes.get(id), c = net.conns.get(id); if (!r || !c) return;
+  if (d.t === 'bg') {
+    const ok = bc.stage === 'none' && !panelOpen && !game;
+    try { c.send({ t: 'bga', ok }); } catch (e) { return; }
+    if (ok) { bc.stage = 'ready'; bc.bites = 4; sfx('lixi'); toast(r.cfg.name + ' tặng bạn một chiếc bánh chưng! Ra chiếu ngồi và giữ E để ăn'); }
+  } else if (bc.gift && bc.gift.to === id) {
+    bc.gift = null;
+    if (d.ok) { bc.stage = 'none'; sfx('clink'); say(me, 'Mời bạn ăn bánh chưng!', 4); netSay('Mời bạn ăn bánh chưng!'); toast('Đã tặng bánh chưng cho ' + r.cfg.name); }
+    else toast(r.cfg.name + ' đang có bánh hoặc đang bận, chưa nhận được');
+  }
+}
+function updateGift() {
+  if (bc.gift && performance.now() > bc.gift.until) bc.gift = null;
+  giftTo = null; let name = '', bd = 3.0;
+  if (bc.stage === 'ready' && bc.bites === 4 && !bc.gift && !game && !panelOpen && !modalOpen && holdT <= 0.02) remotes.forEach((r, id) => { if (!r.seen) return; const d = dist2(r.x, r.z); if (d < bd) { bd = d; giftTo = id; name = r.cfg.name; } });
+  const label = giftTo ? '🎁 Tặng bánh chưng cho ' + name + ' (G)' : '';
+  if (giftBtn.textContent !== label) giftBtn.textContent = label;
+  giftBtn.classList.toggle('show', !!giftTo);
+}
 function updateBC(dt, t) {
+  updateGift();
+  placeDish('me', P.x, P.z, onMat() && bc.stage === 'ready' ? bc.bites : 0);
+  remotes.forEach((r, id) => placeDish(id, r.tx, r.tz, r.seen && r.tsit === 3 ? r.dish : 0));
+  dishes.forEach((d, id) => { if (id !== 'me' && !remotes.has(id)) d.visible = false; });
   if (bc.stage === 'cooking') { bc.t += dt; if (bc.t >= BC.COOK) { bc.stage = 'done'; sfx('found'); toast('Nồi bánh chưng đã chín, ra vớt bánh thôi!'); } }
   const fire = bc.stage === 'cooking' || bc.stage === 'done';
   bcPotCakes.visible = fire;
   bcFlames.forEach((f, i) => { f.visible = fire; if (fire) f.scale.set(1, 0.8 + 0.4 * Math.abs(Math.sin(t * 9 + i * 1.7)), 1); });
   bcSteam.forEach((p, i) => { const u = (t * 0.35 + i / 10) % 1; p.position.set(Math.sin(i * 2.4 + t) * 0.28 * (0.4 + u), 1.35 + u * 1.5, Math.cos(i * 1.7 + t * 0.7) * 0.28 * (0.4 + u)); p.scale.setScalar(0.6 + u * 1.5); p.material.opacity = fire ? 0.32 * Math.sin(u * Math.PI) : 0; });
-  const eating = bc.stage === 'ready' && holdId === 'bceat' && holdT > 0.02;
-  bcPlate.visible = eating;
-  const carry = (bc.stage === 'holding' || bc.stage === 'ready') && !eating && !bowlS.has && !game && sit.k < 0.05;
+  const carry = (bc.stage === 'holding' || bc.stage === 'ready') && !bowlS.has && !game && sit.k < 0.05;
   bcCarry.visible = carry;
   if (carry) { bcCarry.position.set(P.x + Math.sin(P.heading) * 0.36, P.y + P.jy + 0.66, P.z + Math.cos(P.heading) * 0.36); bcCarry.rotation.y = P.heading; me.armL.rotation.x = me.armR.rotation.x = -1.05; me.armL.rotation.z = 0.4; me.armR.rotation.z = -0.4; }
 }
@@ -2507,7 +2581,7 @@ function updateInteract(dt, t) {
     } else holdT = Math.max(0, holdT - dt * 2);
     iBar.style.width = Math.min(100, holdT / ((best && best.hold) || 1) * 100) + '%';
     iBarWrap.classList.toggle('show', holdT > 0.02);
-  { const rg = document.getElementById('iRing'); const hh = !!(best && best.hold && best.id === 'inc') && holdT > 0.02; rg.classList.toggle('show', hh); if (hh) rg.style.setProperty('--p', Math.min(100, holdT / best.hold * 100)); }
+  { const rg = document.getElementById('iRing'); const hh = !!(best && best.hold && (best.id === 'inc' || best.ring)) && holdT > 0.02; rg.classList.toggle('show', hh); if (hh) rg.style.setProperty('--p', Math.min(100, holdT / best.hold * 100)); }
   }
   iEl.classList.toggle('show', !!best);
   if (best) { const sb = best.sub; iSub.textContent = typeof sb === 'function' ? sb() : (sb || (best._lk || '')); if (!best._av && best._lk) iSub.textContent = best._lk; }
@@ -3139,12 +3213,12 @@ function applyMusicMode() {
   }
   [[music.tr, 'track'], [music.el, 'file']].forEach(([a, m]) => { if (!a) return; if (music.mode === m && !music.fwActive) a.play().catch(() => { }); else a.pause(); });
 }
-/* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1 đến 5, xong thì quay về nhạc nền */
+/* nhạc pháo hoa: bắt đầu 20 giây trước khi bắn, phát lần lượt file 1, 3, 4, 5 rồi 2, xong thì quay về nhạc nền */
 /* tiếng pháo hoa (file) phát nhỏ, không lấn nhạc */
 const fwSnd = new Audio('tieng-phao-hoa.mp3'); fwSnd.loop = true; fwSnd.preload = 'metadata'; fwSnd.volume = 0;
 function startFwMusic() {
   if (music.fwActive) return;
-  if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-2.mp3', 'nhac-phaohoa-3.mp3', 'nhac-phaohoa-4.mp3', 'nhac-phaohoa-5.mp3'].map((s, i) => { const a = new Audio(s); a.preload = i ? 'metadata' : 'auto'; a.volume = 0; return a; }); }
+  if (!music.fwA) { music.fwA = ['nhac-phaohoa-1.mp3', 'nhac-phaohoa-3.mp3', 'nhac-phaohoa-4.mp3', 'nhac-phaohoa-5.mp3', 'nhac-phaohoa-2.mp3'].map((s, i) => { const a = new Audio(s); a.preload = i ? 'metadata' : 'auto'; a.volume = 0; return a; }); }
   music.fwActive = true; music.fwI = 0; applyMusicMode();
   const next = () => {
     const a = music.fwA[music.fwI]; if (!a) { endFwMusic(); return; }
@@ -3605,6 +3679,12 @@ function updateFireworks(dt, t) {
   // đếm ngược 10 giây cuối & kích hoạt đúng giờ giao thừa (giờ Hà Nội)
   if (!fw.on) {
     const ms = fwTarget - Date.now();
+    if (fwTarget === NEWYEAR_UTC && ms > 30500 && ms <= 3600000 && !fw.ann60 && document.body.classList.contains('ingame')) {
+      fw.ann60 = true;
+      const msg = 'Còn ' + Math.ceil(ms / 60000) + ' phút nữa bắn pháo hoa. Mời mọi người di chuyển ra ngoài khuôn viên chùa để ngắm pháo hoa';
+      const nb = document.getElementById('nyBanner'); nb.textContent = '🎆 ' + msg + ' 🎆'; nb.classList.add('show'); setTimeout(() => nb.classList.remove('show'), 15000);
+      chatAdd('', msg + '!', Date.now(), 'sys'); sfx('found');
+    }
     if (ms > 0 && ms <= 30500) {
       startFwMusic();
       if (!fw.ann) { fw.ann = true; const nb = document.getElementById('nyBanner'); nb.textContent = '🎆 Sắp đến giờ bắn pháo hoa · còn 30 giây 🎆'; nb.classList.add('show'); setTimeout(() => nb.classList.remove('show'), 9000); chatAdd('', 'Sắp đến giờ bắn pháo hoa — còn 30 giây!', Date.now(), 'sys'); }
@@ -3797,7 +3877,7 @@ function togglePanel() { if (panelOpen) goBtn.click(); else openPanel(); }
 ================================================================ */
 const net = { role: 'solo', peer: null, conns: new Map(), myId: null, slot: -1, room: null, joined: false, gen: 0 };const remotes = new Map();
 const r2 = v => Math.round(v * 100) / 100;
-const mineState = () => [r2(P.x), r2(me.root.position.y), r2(P.z), r2(P.heading), (sit.active && sit.k > 0.3) ? sit.kind : 0];
+const mineState = () => [r2(P.x), r2(me.root.position.y), r2(P.z), r2(P.heading), (sit.active && sit.k > 0.3) ? sit.kind : 0, bc.stage === 'ready' ? bc.bites : 0];
 
 function tuneRemoteLoad() {   // phòng đông: nhân vật người khác không đổ bóng để nhẹ máy
   const sh = remotes.size < 6;
@@ -3832,7 +3912,7 @@ function remoteState(id, a) {
   const [x, y, z, h] = a.map(Number);
   if (![x, y, z, h].every(Number.isFinite)) return;
   r.tx = clamp(x, -80, 80); r.ty = clamp(y, -1, 5); r.tz = clamp(z, -80, 80); r.th = h;
-  const sk = Number(a[4]); r.tsit = (sk === 1 || sk === 2) ? sk : 0; if (r.tsit) r.lk = r.tsit;
+  const sk = Number(a[4]); r.dish = clamp(Number(a[5]) || 0, 0, 4); r.tsit = (sk === 1 || sk === 2 || sk === 3) ? sk : 0; if (r.tsit) r.lk = r.tsit;
   if (!r.seen) { r.x = r.tx; r.y = r.ty; r.z = r.tz; r.h = r.th; r.seen = true; r.A.root.visible = true; }
 }
 function updateRemotes(dt, t) {
@@ -3915,6 +3995,7 @@ function onPeerData(id, d) {
   else if (d.t === 'mic' && d.on === false) dropVoice(id);
   else if (typeof d.t === 'string' && /^g[sckefaq]$/.test(d.t)) onGameMsg(id, d);
   else if (d.t === 's') remoteState(id, d.p);
+  else if (d.t === 'bg' || d.t === 'bga') onGift(id, d);
   else if (d.t === 'cfg' && remotes.has(id)) updateRemoteCfg(id, d.cfg);
   else if (d.t === 'say' && typeof d.text === 'string') sayRemote(id, d.text.slice(0, 90));
   else if (d.t === 'w' && typeof d.k === 'string') noteWish(d.k, d.i);
